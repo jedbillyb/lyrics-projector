@@ -493,15 +493,17 @@ function rainbowHues() {
   return [0, 30, 60, 90].map(o => { const u = (u0 + o) % 270; return Math.round(u < 75 ? u : u + 90); });
 }
 let lastHues = 0, figuresOnly = false;
-const POSES = {                 // arms from the neck (50,44), drawn around the head, as the crowd sees them
-  Y: "M50 44L16 0M50 44L84 0",
-  M: "M50 44L14 24L32 -10L50 4L68 -10L86 24Z",
-  C: "M50 44L16 24C12 -4 36 -16 58 -12L68 -4M50 44L56 74L72 56L72 48",
-  A: "M50 44L14 24L50 -24L86 24ZM38 -4H62",
+// Drawn like a sticker: thin black stick figures with a white edge. Head at 0,0; arms from the
+// chest (0,57), framing the head, as the crowd sees them.
+const POSES = {
+  Y: "M0 57L-68 -48M0 57L72 -48",
+  M: "M0 57L-55 -12L-16 -66L0 -50L16 -66L55 -12Z",
+  C: "M0 57L-55 -10C-58 -48 -22 -66 10 -58L16 -46M0 57L12 122L44 70L44 58",
+  A: "M0 57L-50 -5L0 -80L50 -5ZM-13 -58H13",
 };
-const figure = ch => { const d = `M50 36V86L38 120M50 86L62 120${POSES[ch]}`;
-  return `<svg viewBox="2 -32 96 160"><g class="o"><circle cx="50" cy="20" r="16"/><path d="${d}"/></g>` +
-    `<g class="f"><circle cx="50" cy="20" r="16"/><path d="${d}"/></g></svg>`; };
+const figure = ch => { const d = `M0 30V158L-20 224M0 158L20 224${POSES[ch]}`;
+  return `<svg viewBox="-90 -100 180 340"><g class="o"><circle r="30"/><path d="${d}"/></g>` +
+    `<g class="f"><circle r="30"/><path d="${d}"/></g></svg>`; };
 let ymcaSong = false, ymcaEls = [], ymcaOn = false, ymcaKey = null, slamT = -1e9, finaleAt = Infinity;
 
 function setYmcaSong(t) {
