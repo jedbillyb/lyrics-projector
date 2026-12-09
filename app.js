@@ -498,8 +498,8 @@ let lastHues = 0, figuresOnly = false;
 const POSES = {
   Y: "M0 57L-68 -48M0 57L72 -48",
   M: "M0 57L-55 -12L-16 -66L0 -50L16 -66L55 -12Z",
-  C: "M0 57L-55 -10C-58 -48 -22 -66 10 -58L16 -46M0 57L12 122L44 70L44 58",
-  A: "M0 57L-50 -5L0 -80L50 -5ZM-13 -58H13",
+  C: "M0 57L-40 -6C-46 -56 30 -80 74 -40L80 -28M0 57Q18 92 40 96L84 90",
+  A: "M0 57L-50 -5L0 -80L50 -5Z",
 };
 const figure = ch => { const d = `M0 30V158L-20 224M0 158L20 224${POSES[ch]}`;
   return `<svg viewBox="-90 -100 180 340"><g class="o"><circle r="30"/><path d="${d}"/></g>` +
