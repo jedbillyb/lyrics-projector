@@ -493,15 +493,15 @@ function rainbowHues() {
   return [0, 30, 60, 90].map(o => { const u = (u0 + o) % 270; return Math.round(u < 75 ? u : u + 90); });
 }
 let lastHues = 0, figuresOnly = false;
-const POSES = {                 // arms from each shoulder (40,42 and 60,42), as the crowd sees them
-  Y: "M40 42L16 2M60 42L84 2",
-  M: "M40 42L14 28L42 8M60 42L86 28L58 8",
-  C: "M40 42C20 34 18 -2 46 -12C60 -16 74 -12 84 -2M40 46C20 56 22 92 50 96C64 98 76 94 84 86",
-  A: "M40 42L18 14L50 -26M60 42L82 14L50 -26",
+const POSES = {                 // arms from the neck (50,44), drawn around the head, as the crowd sees them
+  Y: "M50 44L16 0M50 44L84 0",
+  M: "M50 44L14 24L32 -10L50 4L68 -10L86 24Z",
+  C: "M50 44L16 24C12 -4 36 -16 58 -12L68 -4M50 44L56 74L72 56L72 48",
+  A: "M50 44L14 24L50 -24L86 24ZM38 -4H62",
 };
-const figure = ch => { const d = `M40 42H60M50 34V76L36 114M50 76L64 114${POSES[ch]}`;
-  return `<svg viewBox="-12 -32 124 152"><g class="o"><circle cx="50" cy="20" r="12"/><path d="${d}"/></g>` +
-    `<g class="f"><circle cx="50" cy="20" r="12"/><path d="${d}"/></g></svg>`; };
+const figure = ch => { const d = `M50 36V86L38 120M50 86L62 120${POSES[ch]}`;
+  return `<svg viewBox="2 -32 96 160"><g class="o"><circle cx="50" cy="20" r="16"/><path d="${d}"/></g>` +
+    `<g class="f"><circle cx="50" cy="20" r="16"/><path d="${d}"/></g></svg>`; };
 let ymcaSong = false, ymcaEls = [], ymcaOn = false, ymcaKey = null, slamT = -1e9, finaleAt = Infinity;
 
 function setYmcaSong(t) {
