@@ -92,22 +92,25 @@ body.brk #lines { opacity: 0; transition: transform .55s cubic-bezier(.2,.7,.2,1
 body.brk #note { opacity: .95; transition: opacity .5s .3s; }
 body.paused.brk #note { opacity: .35; }
 
-/* ---- YMCA: rainbow colours that slowly turn, and giant letters (with the arm move) slammed in on each beat ---- */
-@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-body.ymca-song #bg { animation: spin 24s linear infinite;
-  filter: blur(6.5vmax) saturate(calc(1.5 + .3 * var(--pump))) brightness(calc(1 + .3 * var(--pump))) hue-rotate(var(--spin)); }
-@keyframes spin { to { --spin: 360deg; } }
+/* ---- YMCA: giant letters (with the arm move) slammed in on each beat ---- */
+/* lyrics <-> letters: one zooms and blurs away while the other comes into focus */
 #ymca { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2vw;
-  opacity: 0; transition: opacity .2s; pointer-events: none; will-change: transform; }
-body.ymca-on #ymca { opacity: 1; transition: opacity .12s; }
-body.ymca-song #lines { transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .25s .12s; }
-body.ymca-on #lines { opacity: 0; transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .15s; }
+  opacity: 0; scale: .9; filter: blur(1vw); pointer-events: none; will-change: transform, opacity, filter;
+  transition: opacity .45s ease, scale .5s cubic-bezier(.4,0,.2,1), filter .45s ease; }
+body.ymca-on #ymca { opacity: 1; scale: 1; filter: none;
+  transition: opacity .3s ease, scale .35s cubic-bezier(.2,.7,.2,1), filter .3s ease; }
+body.ymca-song #lines { transition: transform .55s cubic-bezier(.2,.7,.2,1),
+  opacity .45s ease .15s, scale .55s cubic-bezier(.2,.7,.2,1) .15s, filter .45s ease .15s; }
+body.ymca-on #lines { opacity: 0; scale: 1.12; filter: blur(.8vw);
+  transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .3s ease, scale .35s ease-in, filter .3s ease; }
 .yl { width: 22vw; display: flex; flex-direction: column; align-items: center; opacity: 0; }
 .yl.hit { opacity: 1; animation: slam .45s cubic-bezier(.2,1.5,.4,1) both; }
-.yl svg { height: 26vh; overflow: visible; fill: #fff; stroke: #fff; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round;
-  filter: drop-shadow(0 0 1.2vh var(--k)) drop-shadow(0 .5vh .8vh rgba(0,0,0,.35)); }
-.yl svg path { fill: none; }
-.yl b { font-size: 19vw; font-weight: 900; line-height: .9; color: #fff;
+.yl svg { height: 34vh; overflow: visible; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 1.4vh var(--k)); }
+.yl svg .o { fill: rgba(0,0,0,.55); stroke: rgba(0,0,0,.55); stroke-width: 19; }
+.yl svg .f { fill: #fff; stroke: #fff; stroke-width: 11; }
+.yl svg path { fill: none !important; }
+.yl b { font-size: 17vw; font-weight: 900; line-height: .9; color: #fff;
   text-shadow: .035em .035em 0 var(--k), 0 0 .25em var(--k), .05em .07em .2em rgba(0,0,0,.35); }
 @keyframes slam { 0% { opacity: 0; transform: scale(2.4) rotate(-10deg); } 55% { opacity: 1; transform: scale(.93) rotate(1deg); }
   100% { opacity: 1; transform: scale(1) rotate(0); } }

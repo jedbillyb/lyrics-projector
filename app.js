@@ -39,7 +39,7 @@ function applyHues(h) {
   r.setProperty("--l1", `hsl(${h[0]} 100% 82%)`);
   r.setProperty("--l2", `hsl(${h[1]} 100% 82%)`);
 }
-function applyTheme() { applyHues(ymcaSong ? RAINBOW : THEMES[theme] || albumHues || THEMES.Neon); }
+function applyTheme() { applyHues(ymcaSong ? rainbowHues() : THEMES[theme] || albumHues || THEMES.Neon); }
 
 function huesFromImage(url) {
   return new Promise(res => {
@@ -485,13 +485,23 @@ function tick() {
 }
 
 // ---------- YMCA: giant letters with the arm moves, rainbow colours, confetti at the end ----------
-const RAINBOW = [355, 48, 135, 212];
-const POSES = {                                   // stick-figure arms (shoulder at 50,40), as the crowd sees them
-  Y: "M50 40L22 6M50 40L78 6",
-  M: "M50 40L26 30L44 11M50 40L74 30L56 11",
-  C: "M50 40C56 8 92 6 90 30M50 40C56 72 92 74 90 50",
-  A: "M50 40L30 22L50 1M50 40L70 22L50 1",
+const RAINBOW = [355, 48, 135, 212];             // letter colours
+// The background slowly travels round the colour wheel, its four colours always close neighbours
+// (so they blend bright, never to brown), skipping the greens, which go olive when blurred together.
+function rainbowHues() {
+  const u0 = Date.now() / 40000 * 270;
+  return [0, 30, 60, 90].map(o => { const u = (u0 + o) % 270; return Math.round(u < 75 ? u : u + 90); });
+}
+let lastHues = 0, figuresOnly = false;
+const POSES = {                 // arms from each shoulder (40,42 and 60,42), as the crowd sees them
+  Y: "M40 42L16 2M60 42L84 2",
+  M: "M40 42L14 28L42 8M60 42L86 28L58 8",
+  C: "M40 42C20 34 18 -2 46 -12C60 -16 74 -12 84 -2M40 46C20 56 22 92 50 96C64 98 76 94 84 86",
+  A: "M40 42L18 14L50 -26M60 42L82 14L50 -26",
 };
+const figure = ch => { const d = `M40 42H60M50 34V76L36 114M50 76L64 114${POSES[ch]}`;
+  return `<svg viewBox="-12 -32 124 152"><g class="o"><circle cx="50" cy="20" r="12"/><path d="${d}"/></g>` +
+    `<g class="f"><circle cx="50" cy="20" r="12"/><path d="${d}"/></g></svg>`; };
 let ymcaSong = false, ymcaEls = [], ymcaOn = false, ymcaKey = null, slamT = -1e9, finaleAt = Infinity;
 
 function setYmcaSong(t) {
@@ -503,40 +513,56 @@ function setYmcaSong(t) {
       const d = document.createElement("div");
       d.className = "yl";
       d.style.setProperty("--k", `hsl(${RAINBOW[i]} 95% 55%)`);
-      d.innerHTML = `<svg viewBox="-5 -8 110 128"><circle cx="50" cy="22" r="9"/><path d="M50 31V72L38 108M50 72L62 108${POSES[ch]}"/></svg><b>${ch}</b>`;
+      d.innerHTML = figure(ch) + `<b>${ch}</b>`;
       $("ymca").append(d);
       return d;
     });
   }
 }
 
-// one letter per beat from the start of "Y.M.C.A." (squeezed if it's sung faster)
-function ymcaTimes(l, pos) {
-  const [a, b] = l.ymca, per = beatAt(pos).period;
-  const step = Math.max(180, Math.min(per >= 380 && per <= 600 ? per : 472, (b - a) / 3.4));
-  return { a, step, end: Math.max(b - 350, a + 3 * step + 450) };
+// One letter per beat: Y lands on the beat nearest where "Y.M.C.A." starts, then M, C, A on the next
+// beats of the song's own beat grid (drawn as early as the beat pulse, so they hit together).
+// No beat grid: evenly spaced from the word's start.
+function ymcaTimes(l) {
+  const [a, b] = l.ymca, g = beatAt(a);
+  let ts;
+  if (g.t != null && g.period >= 330 && g.period <= 650 && b - a > g.period * 2) {
+    let y = a - g.t > g.period / 2 ? g.t + g.period : g.t;
+    ts = [y];
+    for (let i = 1; i < 4; i++) {
+      const n = beatAt(ts[i - 1] + g.period * 1.5);           // the beat after the last one
+      ts.push(n.t != null && n.t > ts[i - 1] + g.period * .6 ? n.t : ts[i - 1] + g.period);
+    }
+    ts = ts.map(t => t - beatLead);
+  } else {
+    const step = Math.max(180, Math.min(472, (b - a) / 3.4));
+    ts = [0, 1, 2, 3].map(i => a + i * step);
+  }
+  return { ts, end: Math.max(b - 350, ts[3] + 450) };
 }
 
 function paintYmca(pos) {
   let cur = null;
-  if (ymcaSong && lines && track) {
+  if (ymcaSong && performance.now() - lastHues > 400) { lastHues = performance.now(); applyTheme(); }
+  if (figuresOnly) cur = { ts: [0, 0, 0, 0], end: Infinity, k: -9 };
+  else if (ymcaSong && lines && track) {
     finaleAt = Infinity;                          // the last Y.M.C.A. of the song (lyric files run past the end)
     for (let k = lines.length - 1; k >= 0; k--) {
       const l = lines[k];
-      if (l.ymca && l.ymca[0] < track.duration_ms - 500) { const y = ymcaTimes(l, pos); finaleAt = y.a + 3 * y.step; break; }
+      if (l.ymca && l.ymca[0] < track.duration_ms - 500) { finaleAt = ymcaTimes(l).ts[3]; break; }
     }
     for (const k of [idx, idx - 1]) {
       const l = lines[k];
       if (!l || !l.ymca || l.ymca[0] > track.duration_ms - 500) continue;
-      const y = ymcaTimes(l, pos);
-      if (pos >= y.a - 150 && pos < y.end) { cur = { ...y, k }; break; }
+      const y = ymcaTimes(l);
+      if (pos >= y.ts[0] - 350 && pos < y.end) { cur = { ...y, k }; break; }
     }
   }
   if (cur && cur.k !== ymcaKey) { ymcaKey = cur.k; ymcaEls.forEach(e => e.classList.remove("hit")); }
   if (!!cur !== ymcaOn) { ymcaOn = !!cur; document.body.classList.toggle("ymca-on", ymcaOn); }
   if (!cur) return;
   ymcaEls.forEach((e, i) => {
-    const at = cur.a + i * cur.step;
+    const at = cur.ts[i];
     if (pos >= at && !e.classList.contains("hit")) {
       e.classList.add("hit");
       if (pos - at < 300) { slamT = at; if (i === 3) burst(); }
@@ -708,6 +734,13 @@ const settle = () => requestAnimationFrame(() => requestAnimationFrame(() =>
   watchFiles();
   const restored = restoreState();
   const q = new URLSearchParams(location.search);
+
+  // ?figures: just the four YMCA letters and arm moves, held on screen (to check the poses)
+  if (q.has("figures")) {
+    figuresOnly = true; track = { id: "figures", name: "YMCA", duration_ms: 1e9 }; setYmcaSong(track);
+    settle();
+    return requestAnimationFrame(tick);
+  }
 
   // Demo mode for testing the look without Spotify: ?demo=Artist|Track|seconds[&at=sec][&img=url]
   if (q.get("demo")) {
