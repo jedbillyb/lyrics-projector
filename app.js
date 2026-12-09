@@ -498,7 +498,7 @@ let lastHues = 0, figuresOnly = false;
 const POSES = {
   Y: "M0 57L-68 -48M0 57L72 -48",
   M: "M0 57L-55 -12L-16 -66L0 -50L16 -66L55 -12Z",
-  C: "M0 57L-40 -6C-46 -56 30 -80 74 -40L80 -28M0 57Q18 92 40 96L84 90",
+  C: "M0 57L-44 36L-46 -40Q-46 -62 -24 -62L40 -60M0 57L24 114L76 106",
   A: "M0 57L-50 -5L0 -80L50 -5Z",
 };
 const figure = (ch, pose = POSES[ch]) => { const d = `M0 30V158L-20 224M0 158L20 224${pose}`;
@@ -740,14 +740,6 @@ const settle = () => requestAnimationFrame(() => requestAnimationFrame(() =>
   // ?figures: just the four YMCA letters and arm moves, held on screen (to check the poses)
   if (q.has("figures")) {
     figuresOnly = true; track = { id: "figures", name: "YMCA", duration_ms: 1e9 }; setYmcaSong(track);
-    if (q.get("figures") === "c") ymcaEls.forEach((e, i) => {      // ?figures=c: four ways to draw the C, to pick one
-      e.innerHTML = figure("C", [
-        "M0 57L-46 12A50 50 0 0 1 46 -24M0 57L38 82Q60 92 70 70",
-        "M0 57L-55 -10C-58 -48 -22 -66 10 -58L16 -46M0 57L12 122L44 70L44 58",
-        "M0 57L-46 12A50 50 0 0 1 46 -24M0 57Q-4 120 30 122Q56 122 66 100",
-        "M0 57L-42 0C-46 -46 0 -70 40 -52L58 -38M0 57L30 96L72 96",
-      ][i]) + `<b>${i + 1}</b>`;
-    });
     settle();
     return requestAnimationFrame(tick);
   }
