@@ -263,7 +263,14 @@ function derive(d) {
   for (const l of out) {
     if (!l.text || !l.w) continue;
     const k = l.text.trim().split(/\s+/).findIndex(w => w.replace(/[^a-z]/gi, "").toLowerCase() === "ymca");
-    if (k >= 0 && l.w[k]) l.ymca = l.w[k];
+    if (k >= 0 && l.w[k]) { l.ymca = l.w[k]; if (l.sub?.[k]?.length === 4) l.ymcaL = l.sub[k].map(x => x[0]); }
+  }
+  // lines not heard letter by letter yet: sung like the ones that have been (Y held, then M-C-A quick)
+  const pats = out.filter(l => l.ymcaL).map(l => l.ymcaL.map(t => t - l.ymcaL[0]));
+  if (pats.length) {
+    const med = xs => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
+    const pat = [0, 1, 2, 3].map(i => med(pats.map(p => p[i])));
+    for (const l of out) if (l.ymca && !l.ymcaL) l.ymcaL = pat.map(o => l.ymca[0] + o);
   }
   let nxt = null;                                  // index of the next line that has words
   for (let i = out.length - 1; i >= 0; i--) { out[i].next = nxt; if (out[i].text) nxt = i; }
@@ -511,23 +518,18 @@ function setYmcaSong(t) {
   }
 }
 
-// One letter per beat: Y lands on the beat nearest where "Y.M.C.A." starts, then M, C, A on the next
-// beats of the song's own beat grid (drawn as early as the beat pulse, so they hit together).
-// No beat grid: evenly spaced from the word's start.
+// Each letter as it's sung: the listener times Y, M, C and A one by one from the audio (lines not
+// heard that way yet copy the ones that were). Before any: the song's usual pattern, Y held for
+// 3 beats then M, C, A two thirds of a beat apart, from the beat nearest where "Y.M.C.A." starts.
 function ymcaTimes(l) {
   const [a, b] = l.ymca, g = beatAt(a);
   let ts;
-  if (g.t != null && g.period >= 330 && g.period <= 650 && b - a > g.period * 2) {
+  if (l.ymcaL) ts = l.ymcaL;
+  else if (g.t != null && g.period >= 330 && g.period <= 650 && b - a > g.period * 2) {
     let y = a - g.t > g.period / 2 ? g.t + g.period : g.t;
-    ts = [y];
-    for (let i = 1; i < 4; i++) {
-      const n = beatAt(ts[i - 1] + g.period * 1.5);           // the beat after the last one
-      ts.push(n.t != null && n.t > ts[i - 1] + g.period * .6 ? n.t : ts[i - 1] + g.period);
-    }
-    ts = ts.map(t => t - beatLead);
+    ts = [0, 3, 3.67, 4.33].map(n => y + n * g.period);
   } else {
-    const step = Math.max(180, Math.min(472, (b - a) / 3.4));
-    ts = [0, 1, 2, 3].map(i => a + i * step);
+    ts = [0, 1400, 1720, 2040].map(o => a + o);
   }
   return { ts, end: Math.max(b - 350, ts[3] + 450) };
 }

@@ -171,6 +171,8 @@ def merged(track_id, rec):
         if a and a.get("text") == l["text"] and a.get("w"):
             if a.get("v", 1) >= 2:
                 l["w"] = a["w"]
+                if a.get("sub"):
+                    l["sub"] = a["sub"]                 # spelled-out words: when each letter is sung
             elif not broken and not _skipped_words(l["text"]):   # (the line after one is off too)
                 l["w"] = _tidy_v1(a["w"], learned)
             broken = a.get("v", 1) < 2 and _skipped_words(l["text"])
@@ -180,15 +182,18 @@ def merged(track_id, rec):
         nxt = lines[i + 1].get("w")
         if "w" in l and nxt and l["w"][-1][0] > nxt[0][0]:
             del l["w"]
+            l.pop("sub", None)
     # a repeated line (chorus) is usually sung the same way: reuse the timing of one we've heard
     heard = {}
     for l in lines:
         if "w" in l:
-            heard.setdefault(l["text"].lower(), (l["t"], l["w"]))
+            heard.setdefault(l["text"].lower(), (l["t"], l["w"], l.get("sub")))
     for l in lines:
         if "w" not in l and l["text"] and l["text"].lower() in heard:
-            t0, w = heard[l["text"].lower()]
+            t0, w, sub = heard[l["text"].lower()]
             l["w"] = [[s - t0 + l["t"], e - t0 + l["t"]] for s, e in w]
+            if sub:
+                l["sub"] = {k: [[s - t0 + l["t"], e - t0 + l["t"]] for s, e in v] for k, v in sub.items()}
             l["r"] = 1
     shift = wrec.get("shift")
     if shift is None:

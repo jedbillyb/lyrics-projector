@@ -16,6 +16,7 @@ import ctypes
 import json
 import os
 import queue
+import re
 import signal
 import socket
 import subprocess
@@ -138,6 +139,16 @@ def split_words(text):
     if all(flags):
         flags = [False] * len(words)
     return words, flags
+
+
+def spelled(word):
+    """The letters of a spelled-out word like "Y.M.C.A.", else None. Each letter is aligned on
+    its own, so the page can show each one as it's sung."""
+    return re.findall(r"[A-Za-z]", word) if re.fullmatch(r"\W*(?:[A-Za-z]\.){2,}[A-Za-z]?\W*", word) else None
+
+
+def needs_letters(text):
+    return any(spelled(w) for w in text.split())
 
 
 def plan(lines):
@@ -315,7 +326,8 @@ class Listener:
             learned = done.get("lines", {})
             for k, (idxs, _) in enumerate(tr.groups):             # already learned on an earlier play
                 if all(learned.get(str(i), {}).get("text") == tr.lines[i]["text"]
-                       and learned[str(i)].get("v", 1) >= ALIGN_V for i in idxs):
+                       and learned[str(i)].get("v", 1) >= ALIGN_V
+                       and ("sub" in learned[str(i)] or not needs_letters(tr.lines[i]["text"])) for i in idxs):
                     tr.started.add(k)
             tr.deltas = [(a["w"][0][0] - a["t"]) / 1000 for a in learned.values() if a.get("w")]
             log(f"{len(tr.lines)} lines, {len(tr.groups)} groups, {len(tr.started)} already learned")
@@ -362,7 +374,9 @@ class Listener:
         t0 = time.time()
         lines = [tr.lines[i] for i in use]
         parts = [split_words(l["text"]) for l in lines]
-        texts = [" ".join(w for w, ad in zip(words, flags) if not ad) for words, flags in parts]
+        # spelled-out words go in letter by letter ("Y. M. C. A."), and come back together below
+        texts = [" ".join(" ".join(c + "." for c in spelled(w)) if spelled(w) else w
+                          for w, ad in zip(words, flags) if not ad) for words, flags in parts]
         res = self.aligner.align(audio, texts)
         # the gap before a line gets stretched onto its first word: like Whisper's own word
         # timestamps, cap a line's first word (here 1.5x the typical word length)
@@ -384,21 +398,25 @@ class Listener:
             lo, hi = (lrc + lead - 1.0, lrc + lead + 1.5) if lead is not None else (lrc - 1.0, lrc + 2.2)
             if not lo <= first <= hi:
                 continue                                          # alignment wandered: keep line-level
-            times, k, prev_end = [], 0, None
-            for w, ad in zip(words, flags):
+            times, sub, k, prev_end = [], {}, 0, None
+            for j, (w, ad) in enumerate(zip(words, flags)):
                 if ad:                                            # ad-lib: lights up after the word before it
                     s = prev_end if prev_end is not None else first
                     times.append([s, s])
                     continue
-                s, e, _ = main[k]
-                s = s0 if k == 0 else s
-                k += 1
-                s, e = a + s, a + e
+                n_parts = len(spelled(w) or [w])
+                bits = [(a + (s0 if k + q == 0 else bs), a + be) for q, (bs, be, _) in enumerate(main[k:k + n_parts])]
+                k += n_parts
+                s, e = bits[0][0], bits[-1][1]
                 times.append([s, max(s, e)])
+                if n_parts > 1:
+                    sub[str(j)] = [[round(bs * 1000), round(max(bs, be) * 1000)] for bs, be in bits]
                 prev_end = e
             out[str(i)] = {"text": l["text"], "t": l["t"],
                            "w": [[round(s * 1000), round(e * 1000)] for s, e in times],
                            "p": round(float(np.mean([m[2] for m in main])), 3), "v": ALIGN_V}
+            if sub:
+                out[str(i)]["sub"] = sub
             tr.deltas.append(first - lrc)
         if out:
             path = lyrics.words_path(tr.id)
