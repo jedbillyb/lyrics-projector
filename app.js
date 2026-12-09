@@ -498,12 +498,12 @@ let lastHues = 0, figuresOnly = false;
 const POSES = {
   Y: "M0 57L-68 -48M0 57L72 -48",
   M: "M0 57L-55 -12L-16 -66L0 -50L16 -66L55 -12Z",
-  C: "M0 57L-60 -2C-70 -54 -26 -84 20 -72C34 -68 42 -58 42 -46M0 57Q2 126 32 114Q50 106 52 84",
+  C: "M0 57L-55 -10C-58 -48 -22 -66 10 -58L16 -46M0 57L12 122L44 70L44 58",
   A: "M0 57L-50 -5L0 -80L50 -5ZM-13 -58H13",
 };
 const figure = ch => { const d = `M0 30V158L-20 224M0 158L20 224${POSES[ch]}`;
-  return `<svg viewBox="-90 -100 180 340"><g class="o"><circle r="32"/><path d="${d}"/></g>` +
-    `<g class="f"><circle r="32"/><path d="${d}"/></g></svg>`; };
+  return `<svg viewBox="-90 -100 180 340"><g class="o"><circle r="30"/><path d="${d}"/></g>` +
+    `<g class="f"><circle r="30"/><path d="${d}"/></g></svg>`; };
 let ymcaSong = false, ymcaEls = [], ymcaOn = false, ymcaKey = null, slamT = -1e9, finaleAt = Infinity;
 
 function setYmcaSong(t) {
