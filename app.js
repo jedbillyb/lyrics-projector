@@ -493,7 +493,7 @@ function rainbowHues() {
   return [0, 30, 60, 90].map(o => Math.round(base + o) % 360);
 }
 let lastHues = 0, figuresOnly = false;
-// Drawn like a sticker: thin black stick figures with a white edge. Head at 0,0; arms from the
+// White stick figures with a dark edge, glowing in the letter's colour. Head at 0,0; arms from the
 // chest (0,57), framing the head, as the crowd sees them.
 const POSES = {
   Y: "M0 57L-68 -48M0 57L72 -48",
