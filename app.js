@@ -486,11 +486,11 @@ function tick() {
 
 // ---------- YMCA: giant letters with the arm moves, rainbow colours, confetti at the end ----------
 const RAINBOW = [355, 48, 135, 212];             // letter colours
-// The background slowly travels round the colour wheel, its four colours always close neighbours
-// (so they blend bright, never to brown), skipping the greens, which go olive when blurred together.
+// The background slowly sweeps from cyan and blue through purple and pink to red and orange and back,
+// its four colours always close neighbours, so they blend bright and never pass through green or brown.
 function rainbowHues() {
-  const u0 = Date.now() / 40000 * 270;
-  return [0, 30, 60, 90].map(o => { const u = (u0 + o) % 270; return Math.round(u < 75 ? u : u + 90); });
+  const base = 180 + 130 * (.5 - .5 * Math.cos(Date.now() / 60000 * 2 * Math.PI));
+  return [0, 30, 60, 90].map(o => Math.round(base + o) % 360);
 }
 let lastHues = 0, figuresOnly = false;
 // Drawn like a sticker: thin black stick figures with a white edge. Head at 0,0; arms from the
@@ -498,12 +498,12 @@ let lastHues = 0, figuresOnly = false;
 const POSES = {
   Y: "M0 57L-68 -48M0 57L72 -48",
   M: "M0 57L-55 -12L-16 -66L0 -50L16 -66L55 -12Z",
-  C: "M0 57L-55 -10C-58 -48 -22 -66 10 -58L16 -46M0 57L12 122L44 70L44 58",
+  C: "M0 57L-60 -2C-70 -54 -26 -84 20 -72C34 -68 42 -58 42 -46M0 57Q2 126 32 114Q50 106 52 84",
   A: "M0 57L-50 -5L0 -80L50 -5ZM-13 -58H13",
 };
 const figure = ch => { const d = `M0 30V158L-20 224M0 158L20 224${POSES[ch]}`;
-  return `<svg viewBox="-90 -100 180 340"><g class="o"><circle r="30"/><path d="${d}"/></g>` +
-    `<g class="f"><circle r="30"/><path d="${d}"/></g></svg>`; };
+  return `<svg viewBox="-90 -100 180 340"><g class="o"><circle r="32"/><path d="${d}"/></g>` +
+    `<g class="f"><circle r="32"/><path d="${d}"/></g></svg>`; };
 let ymcaSong = false, ymcaEls = [], ymcaOn = false, ymcaKey = null, slamT = -1e9, finaleAt = Infinity;
 
 function setYmcaSong(t) {
