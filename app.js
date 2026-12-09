@@ -161,10 +161,45 @@ function setTrack(t) {
   prefetchNext();
 }
 
-// display lines: an intro line, and the moment each line becomes current
+// syllables in a word (rough English rule: vowel groups, silent final e)
+const syllables = w => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, "").replace(/(?<=..)e$/, "")
+  .match(/[aeiouy]+/g) || []).length);
+
+// Lines not learned yet still fill word by word: spread the words over the time the line is
+// sung, at this song's own singing speed (measured from lines already learned; ~4.8/s until then).
+// Real timing replaces the estimate as soon as the line has been heard.
+function estimateWords(out, shift) {
+  const rates = [];
+  for (const l of out) {
+    if (!l.w || l.r || l.e || !l.text) continue;
+    const ws = l.text.trim().split(/\s+/);
+    if (ws.length < 2 || l.w.length !== ws.length) continue;
+    const before = ws.slice(0, -1).reduce((n, w) => n + syllables(w), 0);
+    const span = l.w[l.w.length - 1][0] - l.w[0][0];
+    if (span > 0) rates.push(span / before);
+  }
+  rates.sort((a, b) => a - b);
+  const rate = rates.length >= 3 ? rates[rates.length >> 1] : 210;          // ms per syllable
+  for (let i = 0; i < out.length; i++) {
+    const l = out[i];
+    if (l.w || l.intro || !l.text) continue;
+    const syl = l.text.trim().split(/\s+/).map(syllables);
+    const total = syl.reduce((a, b) => a + b, 0);
+    const start = l.t + shift;
+    const next = out[i + 1];
+    const nextStart = next ? (next.w ? next.w[0][0] : next.t + shift) : start + total * rate + 500;
+    const sung = Math.max(250, Math.min((nextStart - start) * 0.92, total * rate));
+    let acc = 0;
+    l.w = syl.map(n => { const a = start + sung * acc / total; acc += n; return [Math.round(a), Math.round(start + sung * acc / total)]; });
+    l.e = 1;
+  }
+}
+
+// display lines: an intro line, word timing (learned or estimated), and when each line becomes current
 function derive(d) {
   if (!d || !d.lines || !d.lines.length) return null;
   const out = d.lines.map(l => ({ ...l }));
+  estimateWords(out, d.shift ?? 0);
   if (out[0].t > 0) out.unshift({ t: 0, text: "", intro: true });
   let prev = -Infinity;
   for (const l of out) {
