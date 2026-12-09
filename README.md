@@ -28,7 +28,7 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 - Background: blobs of colour rise, drift and sink like a lava lamp. On every beat the colours swell in and brighten, then ease out (harder in loud parts); a beat can't fire twice, so there's no flicker. It also brightens with the song's energy and in choruses.
 - Each word lifts gently as it's sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
 - Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. Only for breaks of 3 s or more; they come back 3 s before the next line, and the two never show at once.
-- YMCA (any song titled YMCA): colours sweep slowly from cyan and blue through purple and pink to red and orange and back, always close neighbours, so they never blend to green or brown. Each time "Y.M.C.A." is sung, the lyrics zoom and blur away and giant Y, M, C, A letters slam in, each the moment it's sung: the listener aligns spelled-out words letter by letter (`sub` in `cache/words/`), and lines not heard that way yet copy the ones that were (Y held, then M-C-A quick). Every "A" fires confetti from the bottom corners, and from the song's last "Y.M.C.A." confetti rains until 8 s after the end.
+- YMCA (any song titled YMCA): colours sweep slowly from cyan and blue through purple and pink to red and orange and back, always close neighbours, so they never blend to green or brown. Each time "Y.M.C.A." is sung, the lyrics zoom and blur away and giant Y, M, C, A letters slam in, each the moment it's sung: the listener aligns spelled-out words letter by letter (`sub` in `cache/words/`), and lines not heard that way yet copy the ones that were (Y held, then M-C-A quick). Letters start 200 ms early so each slam lands on the word (`,` / `.` nudge it). Every "A" fires confetti from the bottom corners, and from the song's last "Y.M.C.A." confetti rains until 8 s after the end.
 
 ## Live changes
 
@@ -42,6 +42,7 @@ Edits to `style.css` swap in place. Edits to `app.js` or `index.html` reload the
 - C: colour theme (album colours, Neon, Sunset, Ocean, Candy, Lime)
 - B: beat effects on/off
 - [ / ]: beat timing, 10 ms per press (starts 80 ms early, for the TV's picture delay). If pulses land after the kick, press ]
+- , / .: YMCA letters 20 ms earlier / later per press
 - F: fullscreen
 - L: log out (Web API mode)
 

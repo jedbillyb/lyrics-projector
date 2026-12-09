@@ -18,6 +18,7 @@ let size = store.get("size", 1);
 document.documentElement.style.setProperty("--size", size);
 let beatLead = store.get("beatLead", 80);     // ms: draw beats this early (the TV shows pictures late)
 let beatOn = store.get("beatOn", true);
+let letterLead = store.get("letterLead", 200); // ms: YMCA letters start this early, so each slam lands as it's sung
 
 // ---------- colours ----------
 const THEMES = {
@@ -547,17 +548,17 @@ function paintYmca(pos) {
       const l = lines[k];
       if (!l || !l.ymca || l.ymca[0] > track.duration_ms - 500) continue;
       const y = ymcaTimes(l);
-      if (pos >= y.ts[0] - 350 && pos < y.end) { cur = { ...y, k }; break; }
+      if (pos >= y.ts[0] - letterLead - 300 && pos < y.end) { cur = { ...y, k }; break; }
     }
   }
   if (cur && cur.k !== ymcaKey) { ymcaKey = cur.k; ymcaEls.forEach(e => e.classList.remove("hit")); }
   if (!!cur !== ymcaOn) { ymcaOn = !!cur; document.body.classList.toggle("ymca-on", ymcaOn); }
   if (!cur) return;
   ymcaEls.forEach((e, i) => {
-    const at = cur.ts[i];
+    const at = cur.ts[i] - letterLead;
     if (pos >= at && !e.classList.contains("hit")) {
       e.classList.add("hit");
-      if (pos - at < 300) { slamT = at; if (i === 3) burst(); }
+      if (pos - at < 300) { slamT = at + 160; if (i === 3) burst(); }   // the slam lands 160 ms in
     }
   });
 }
@@ -643,6 +644,9 @@ addEventListener("keydown", e => {
   } else if (e.key === "[" || e.key === "]") {
     beatLead += e.key === "]" ? 10 : -10;
     store.set("beatLead", beatLead); toast(`Beat ${beatLead} ms early`);
+  } else if (e.key === "," || e.key === ".") {
+    letterLead += e.key === "," ? 20 : -20;
+    store.set("letterLead", letterLead); toast(`YMCA letters ${letterLead} ms early`);
   } else if (e.key === "b" || e.key === "B") {
     beatOn = !beatOn; store.set("beatOn", beatOn); toast(`Beat effects ${beatOn ? "on" : "off"}`);
   } else if (e.key === "l" || e.key === "L") {
