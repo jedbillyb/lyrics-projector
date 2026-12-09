@@ -273,6 +273,9 @@ function derive(d) {
     const pat = [0, 1, 2, 3].map(i => med(pats.map(p => p[i])));
     for (const l of out) if (l.ymca && !l.ymcaL) l.ymcaL = pat.map(o => l.ymca[0] + o);
   }
+  // The aligner starts Y right after "the", but there's a short rest before the long "Y" is sung
+  // (measured on a recording: ~0.33 s). Y is held about 1.1 s before M, so start it there.
+  for (const l of out) if (l.ymcaL) l.ymcaL = [Math.max(l.ymcaL[0], l.ymcaL[1] - 1100), ...l.ymcaL.slice(1)];
   let nxt = null;                                  // index of the next line that has words
   for (let i = out.length - 1; i >= 0; i--) { out[i].next = nxt; if (out[i].text) nxt = i; }
   let prev = -Infinity;
@@ -528,9 +531,9 @@ function ymcaTimes(l) {
   if (l.ymcaL) ts = l.ymcaL;
   else if (g.t != null && g.period >= 330 && g.period <= 650 && b - a > g.period * 2) {
     let y = a - g.t > g.period / 2 ? g.t + g.period : g.t;
-    ts = [0, 3, 3.67, 4.33].map(n => y + n * g.period);
+    ts = [.7, 3, 3.67, 4.33].map(n => y + n * g.period);
   } else {
-    ts = [0, 1400, 1720, 2040].map(o => a + o);
+    ts = [330, 1400, 1720, 2040].map(o => a + o);
   }
   return { ts, end: Math.max(b - 350, ts[3] + 450) };
 }
