@@ -1,0 +1,54 @@
+@property --c1 { syntax: "<color>"; inherits: true; initial-value: #ff2bd6; }
+@property --c2 { syntax: "<color>"; inherits: true; initial-value: #00d5ff; }
+@property --c3 { syntax: "<color>"; inherits: true; initial-value: #7a2bff; }
+@property --c4 { syntax: "<color>"; inherits: true; initial-value: #ff2b6a; }
+@property --l1 { syntax: "<color>"; inherits: true; initial-value: #ffb3f1; }
+@property --l2 { syntax: "<color>"; inherits: true; initial-value: #b3f1ff; }
+:root { --size: 1; transition: --c1 2.5s, --c2 2.5s, --c3 2.5s, --c4 2.5s, --l1 2.5s, --l2 2.5s; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
+  font-family: "Inter", "Helvetica Neue", Arial, system-ui, sans-serif; }
+body.idle { cursor: none; }
+
+/* ---- moving colour background ---- */
+#bg { position: fixed; inset: -20vmax; filter: blur(9vmax) saturate(1.3); }
+.blob { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: .85; mix-blend-mode: screen; }
+.b1 { background: var(--c1); left: 0;   top: 0;   animation: d1 23s ease-in-out infinite alternate; }
+.b2 { background: var(--c2); right: 0;  top: 10%; animation: d2 29s ease-in-out infinite alternate; }
+.b3 { background: var(--c3); left: 20%; bottom: 0; animation: d3 19s ease-in-out infinite alternate; }
+.b4 { background: var(--c4); right: 10%; bottom: 5%; width: 50vmax; height: 50vmax; animation: d4 26s ease-in-out infinite alternate; }
+@keyframes d1 { to { transform: translate(40vmax, 25vmax) scale(1.2); } }
+@keyframes d2 { to { transform: translate(-45vmax, 30vmax) scale(.85); } }
+@keyframes d3 { to { transform: translate(30vmax, -35vmax) scale(1.15); } }
+@keyframes d4 { to { transform: translate(-30vmax, -30vmax) scale(1.3); } }
+#shade { position: fixed; inset: 0;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,.25) 0%, rgba(0,0,0,.55) 70%, rgba(0,0,0,.8) 100%); }
+
+/* ---- lyrics ---- */
+#stage { position: fixed; inset: 0; }
+#lines { position: absolute; left: 0; right: 0; top: 50%;
+  transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .6s; will-change: transform; }
+body.paused #lines { opacity: .35; }
+.line { width: 90vw; margin: 0 auto; text-align: center; font-weight: 900;
+  font-size: calc(5.4vw * var(--size)); line-height: 1.15; padding: calc(1.6vw * var(--size)) 0;
+  letter-spacing: -.01em; opacity: 0; transform: scale(.84);
+  text-shadow: 0 .05em .4em rgba(0,0,0,.45);
+  transition: opacity .45s ease, transform .45s cubic-bezier(.2,.7,.2,1); }
+.line.on { transform: scale(1); color: #fff; text-shadow: 0 .04em .12em rgba(0,0,0,.35);
+  animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+.line.gap { font-size: calc(4.4vw * var(--size)); }
+@keyframes pop { 0% { transform: scale(.9); } 100% { transform: scale(1); } }
+
+/* ---- login (only before first connect) ---- */
+#login { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; }
+#login.show { display: flex; }
+button { font: inherit; font-size: 1.6rem; font-weight: 800; padding: .8em 1.8em; border-radius: 999px;
+  border: 0; background: #fff; color: #000; cursor: pointer; box-shadow: 0 0 2em var(--c1); }
+
+#toast { position: fixed; right: 2vw; bottom: 2vh; font-size: 1.2vw; padding: .4em .9em;
+  background: rgba(0,0,0,.6); border-radius: 8px; opacity: 0; transition: opacity .3s; font-variant-numeric: tabular-nums; }
+#toast.show { opacity: 1; }
+
+/* first frame after a (live) reload: no transitions, so nothing visibly jumps */
+html.instant, html.instant #lines, html.instant .line { transition: none !important; }
+html.instant .line { animation: none !important; }
