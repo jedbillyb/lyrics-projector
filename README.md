@@ -29,7 +29,7 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 - Each word lifts gently as it's sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
 - Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. Only for breaks of 3 s or more; they come back 3 s before the next line, and the two never show at once.
 - Mirror-ball sparkles drift slowly across the background, faint in verses and bright in choruses.
-- Each chorus opens with eight fireworks, two per beat for four beats, and a little confetti from the bottom corners (fireworks-js and canvas-confetti, saved in `vendor/` so the show works offline; MIT and ISC licences).
+- Fireworks and confetti all through every song, on the beat: fireworks burst every bar in verses and every beat in choruses, confetti pops from alternating bottom corners every bar in choruses and every two bars in verses, and each chorus opens with a big burst and a bar of double fireworks (fireworks-js and canvas-confetti, saved in `vendor/` so the show works offline; MIT and ISC licences).
 - YMCA (any song titled YMCA): colours sweep slowly from cyan and blue through purple and pink to red and orange and back, always close neighbours, so they never blend to green or brown. Each time "Y.M.C.A." is sung, the lyrics zoom and blur away and giant Y, M, C, A letters slam in, each the moment it's sung: the listener aligns spelled-out words letter by letter (`sub` in `cache/words/`), and lines not heard that way yet copy the ones that were (Y held, then M-C-A quick). Letters start 200 ms early so each slam lands on the word (`,` / `.` nudge it). Every "A" fires confetti cannons from the bottom corners, and the song's last "Y.M.C.A." sets off a big burst, then cannons keep firing until 8 s after the end.
 
 ## Live changes
@@ -38,7 +38,7 @@ Edits to `style.css` swap in place. Edits to `app.js` or `index.html` reload the
 
 ## Keys
 
-- Space: tap the moment a line starts being sung to snap the sync
+- Shift+Space: tap the moment a line starts being sung to snap the sync (plain Space does nothing, so a stray press can't knock it out)
 - Left / Right: nudge sync 0.1s (Shift: 0.5s), 0 resets
 - + / -: text size
 - C: colour theme (album colours, Neon, Sunset, Ocean, Candy, Lime)
