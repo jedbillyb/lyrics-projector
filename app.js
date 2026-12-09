@@ -557,9 +557,13 @@ function paintYmca(pos) {
       if (pos >= y.ts[0] - letterLead - 300 && pos < y.end) { cur = { ...y, k }; break; }
     }
   }
-  if (cur && cur.k !== ymcaKey) { ymcaKey = cur.k; ymcaEls.forEach(e => e.classList.remove("hit")); }
+  if (cur && cur.k !== ymcaKey) { ymcaKey = cur.k; ymcaEls.forEach(e => { e.classList.remove("hit"); e.fw = false; }); }
   if (!!cur !== ymcaOn) { ymcaOn = !!cur; document.body.classList.toggle("ymca-on", ymcaOn); }
   if (!cur) return;
+  ymcaEls.forEach((e, i) => {                     // a firework for each letter, bursting as it lands
+    const land = cur.ts[i] - letterLead + 160;
+    if (!e.fw && pos >= land - FLIGHT && pos < land) { e.fw = true; launch(i === 3 ? 3 : 2, land - pos); }
+  });
   ymcaEls.forEach((e, i) => {
     const at = cur.ts[i] - letterLead;
     if (pos >= at && !e.classList.contains("hit")) {
@@ -627,15 +631,10 @@ function paintSparkles() {
   x.globalAlpha = 1;
 }
 
-// Throughout every song, on the beat: fireworks every bar in verses and on every beat in choruses
-// (two at a time on alternate beats), launched early so they burst on the beat; confetti pops from
-// alternating corners every bar in choruses and every two bars in verses. A chorus opens with a big
-// burst and a bar of double fireworks.
-const FLIGHT = 500;                                // ms from launch to burst
-let chorusBlock = -1, rainUntil = 0, lastRain = 0, fwBeat = -1e9, cfBeat = -1e9, boost = 0;
+let chorusBlock = -1, rainUntil = 0, lastRain = 0;
 // fireworks-js moves a rocket one step per frame (60 a second), speeding up by `acceleration` each
-// step. Give each new rocket the starting speed that gets it to its burst point in exactly the
-// frames left until the beat.
+// step. Give a new rocket the starting speed that gets it to its burst point in `ms`.
+const FLIGHT = 500;
 function launch(n, ms) {
   const f = fireworks();
   if (!f) return;
@@ -643,35 +642,25 @@ function launch(n, ms) {
   for (let i = 0; i < n; i++) {
     const h = curHues[Math.random() * curHues.length | 0];
     f.updateOptions({ hue: { min: h - 20, max: h + 20 } }); f.launch(1);
-    const r = f.traces[f.traces.length - 1], a = r.acceleration;
-    if (r && a > 1) r.speed = r.totalDistance * (a - 1) / (a * (a ** frames - 1));
+    const r = f.traces[f.traces.length - 1];
+    if (r && r.acceleration > 1) { const a = r.acceleration; r.speed = r.totalDistance * (a - 1) / (a * (a ** frames - 1)); }
   }
 }
-function pop(n, side) {
-  shoot({ particleCount: n, spread: 60, startVelocity: 62, ticks: 280, colors: CONF, scalar: 1.4,
-    angle: side ? 120 : 60, origin: { x: side, y: 1 } });
+function celebrate(l) {                            // a chorus starts
+  const g = beatAt(l.start), per = g.period >= 330 && g.period <= 650 ? g.period : 470;
+  const f = fireworks();
+  if (f) {
+    f.updateOptions({ hue: { min: curHues[0] - 25, max: curHues[0] + 25 } });
+    [0, 1, 2, 3].forEach(i => setTimeout(() => { f.updateOptions({ hue: { min: curHues[i] - 20, max: curHues[i] + 20 } }); f.launch(2); }, i * per));
+  }
+  if (!ymcaSong) burst(110);
 }
 function paintParty(pos) {
   const now = performance.now();
-  const chorus = !!(lines && lines[idx] && lines[idx].chorus && !inBreak);
-  if (playing && track && chorus) {
+  if (playing && track && lines && lines[idx] && lines[idx].chorus && !inBreak) {
     let b = idx; while (b > 0 && lines[b - 1].chorus) b--;
-    if (b !== chorusBlock) { chorusBlock = b; if (b === idx && pos - lines[idx].start < 800) { boost = 4; if (!ymcaSong) burst(110); } }
+    if (b !== chorusBlock) { chorusBlock = b; if (b === idx && pos - lines[idx].start < 800) celebrate(lines[idx]); }
   } else if (lines && lines[idx] && !lines[idx].chorus) chorusBlock = -1;
-  if (playing && track && beatOn) {
-    const at = pos + beatLead, bf = beatAt(at + FLIGHT);
-    if (bf.t != null && bf.period >= 300 && bf.period <= 700 && bf.t > fwBeat + bf.period * .5) {
-      fwBeat = bf.t;
-      const n = Math.round(bf.t / bf.period);
-      launch(boost > 0 ? (boost--, 2) : chorus ? (n % 2 ? 1 : 2) : n % 4 ? 0 : 1, bf.t - at);
-    }
-    const bc = beatAt(at);
-    if (bc.t != null && bc.period >= 300 && bc.period <= 700 && bc.t > cfBeat + bc.period * .5) {
-      cfBeat = bc.t;
-      const n = Math.round(bc.t / bc.period);
-      if (chorus ? n % 4 === 0 : n % 8 === 0) pop(chorus ? 60 : 30, (n / 4 | 0) % 2);
-    }
-  }
   // YMCA finale: a big burst at the last "A", then side cannons until 8 s after the song ends
   if (ymcaSong && track && pos >= finaleAt) {
     if (now > rainUntil) bigBurst();
