@@ -16,6 +16,8 @@ const store = {
 let offset = store.get("offset", 0);          // ms added to playback position
 let size = store.get("size", 1);
 document.documentElement.style.setProperty("--size", size);
+let beatLead = store.get("beatLead", 80);     // ms: draw beats this early (the TV shows pictures late)
+let beatOn = store.get("beatOn", true);
 
 // ---------- colours ----------
 const THEMES = {
@@ -36,6 +38,7 @@ function applyHues(h) {
   h.forEach((x, i) => r.setProperty(`--c${i + 1}`, `hsl(${x} 90% 52%)`));
   r.setProperty("--l1", `hsl(${h[0]} 100% 82%)`);
   r.setProperty("--l2", `hsl(${h[1]} 100% 82%)`);
+  r.setProperty("--f1", `hsl(${h[0]} 100% 62%)`);
 }
 function applyTheme() { applyHues(THEMES[theme] || albumHues || THEMES.Neon); }
 
@@ -141,6 +144,42 @@ function fetchLyrics(t, fresh) {
   return p;
 }
 
+// ---------- beat (from listen.py: a live beat grid, or the song's saved beat map) ----------
+let beatLive = null;     // {id, ref, period, conf, kick, level}: song ms, extrapolated here
+let beatMap = null;      // {id, beats: [ms], s: [0-9], lvl: [0-99 per 100 ms], cov: [[ms, ms]]}
+let beatMapRev = null;
+
+async function loadBeatMap(id, rev) {
+  beatMapRev = rev;
+  if (!rev) return;
+  try {
+    const r = await fetch("/__beats?" + new URLSearchParams({ id }), { cache: "no-store" });
+    const d = r.ok ? await r.json() : null;
+    if (track && track.id === id) beatMap = d ? { ...d, id } : null;
+  } catch {}
+}
+
+const decay = dt => dt < 0 ? 0 : Math.exp(-dt / 150);
+
+// how hard the beat hits at song time t (0..1), and how loud this part of the song is (0..1)
+function beatAt(t) {
+  const m = beatMap;
+  if (m && track && m.id === track.id && m.cov.some(([a, b]) => t >= a && t <= b)) {
+    const b = m.beats;
+    let lo = 0, hi = b.length - 1, k = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (b[mid] <= t) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+    const lv = m.lvl[Math.floor(t / 100)];
+    return { pulse: k < 0 ? 0 : m.s[k] / 9 * decay(t - b[k]), level: lv >= 0 ? lv / 99 : null };
+  }
+  const v = beatLive;
+  if (v && track && v.id === track.id && v.period > 200) {
+    const dt = ((t - v.ref) % v.period + v.period) % v.period;
+    const sure = Math.min(1, Math.max(0, (v.conf - .3) / .4));
+    return { pulse: sure * v.kick * decay(dt), level: v.level };
+  }
+  return { pulse: 0, level: null };
+}
+
 // ---------- playback state ----------
 let track = null;        // {id, name, artist, album, duration_ms, image}
 let playing = false;
@@ -155,6 +194,7 @@ const position = () => basePos + (playing ? performance.now() - baseTime : 0);
 
 function setTrack(t) {
   track = t; lyr = null; lines = null; idx = -2; clearLines();
+  beatMap = null; beatMapRev = null;
   if (!t) return;
   fetchLyrics(t).then(d => { if (track && track.id === t.id) applyLyrics(d); });
   huesFromImage(t.image).then(h => { if (track && track.id === t.id) { albumHues = h; applyTheme(); } });
@@ -201,6 +241,14 @@ function derive(d) {
   const out = d.lines.map(l => ({ ...l }));
   estimateWords(out, d.shift ?? 0);
   if (out[0].t > 0) out.unshift({ t: 0, text: "", intro: true });
+  // choruses: lines sung more than once, next to another repeated line
+  const norm = s => s.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9' ]/g, "").replace(/\s+/g, " ").trim();
+  const seen = new Map();
+  for (const l of out) if (l.text) { const k = norm(l.text); if (k) seen.set(k, (seen.get(k) || 0) + 1); }
+  const rep = l => !!l && !!l.text && seen.get(norm(l.text)) > 1;
+  out.forEach((l, i) => { l.chorus = rep(l) && (rep(out[i - 1]) || rep(out[i + 1])); });
+  let nxt = null;                                  // index of the next line that has words
+  for (let i = out.length - 1; i >= 0; i--) { out[i].next = nxt; if (out[i].text) nxt = i; }
   let prev = -Infinity;
   for (const l of out) {
     // learned words: just before the first one; otherwise the lyric file's time corrected by
@@ -278,6 +326,8 @@ async function poll() {
       applyPlayback({ id: loc.id, name: loc.title, artist: loc.artist, album: loc.album,
         duration_ms: loc.length_ms, image: loc.art }, loc.pos_ms + (Date.now() - loc.t_ms), loc.playing, 60);
       if (lyr && loc.words_rev && loc.words_rev !== lyr.rev) refreshWords();
+      beatLive = loc.beat || null;
+      if ((loc.beats_rev || 0) !== beatMapRev) loadBeatMap(loc.id, loc.beats_rev || 0);
     }
     return setTimeout(poll, 400);
   }
@@ -311,6 +361,7 @@ function renderLine(el, l) {
   el.textContent = "";
   el.spans = null;
   el.classList.toggle("gap", !l.text);
+  el.classList.toggle("chorus", !!l.chorus);
   if (!l.text) { el.textContent = "♪"; return; }
   const words = l.text.trim().split(/\s+/);
   if (!l.w || l.w.length !== words.length) { el.textContent = l.text; return; }
@@ -356,6 +407,36 @@ function update(force) {
   paintWords(pos);
 }
 
+// instrumental parts (intro, solos, outro, songs without lyrics): lyrics step aside for a big note
+let inBreak = false;
+function updateBreak(pos) {
+  let brk = false;
+  if (track && lyr && !lines) brk = true;
+  else if (track && lines && lines[idx]) {
+    const l = lines[idx];
+    const next = l.next != null ? lines[l.next].start : track.duration_ms;
+    const done = !l.text ? -Infinity : l.w ? l.w[l.w.length - 1][1] : l.start + 2500;
+    brk = pos - done > 1500 && next - pos > 3000;
+  }
+  if (brk !== inBreak) { inBreak = brk; document.body.classList.toggle("brk", brk); }
+}
+
+// the background pumps on every beat and brightens with the song's energy (and in choruses)
+let level = .5, chorusAmt = 0, lastPaint = 0;
+function paintBeat(pos) {
+  const now = performance.now(), dt = Math.min(100, now - lastPaint);
+  lastPaint = now;
+  const b = beatOn && playing && track ? beatAt(pos + beatLead) : { pulse: 0, level: null };
+  level += ((b.level ?? .5) - level) * (1 - Math.exp(-dt / 500));
+  const chorus = !!(lines && lines[idx] && lines[idx].chorus && !inBreak);
+  chorusAmt += ((chorus ? 1 : 0) - chorusAmt) * (1 - Math.exp(-dt / 400));
+  const p = b.pulse * (.45 + .55 * level);
+  $("bg").style.transform = `scale(${(1 + .045 * p).toFixed(4)})`;
+  $("flash").style.opacity = (.85 * p).toFixed(3);
+  $("shade").style.opacity = Math.max(.5, 1 - .35 * level - .2 * chorusAmt).toFixed(3);
+  $("note").style.transform = `translate(-50%, -50%) scale(${(1 + .22 * p).toFixed(4)})`;
+}
+
 // fill each word of the current line from its learned start to its end
 function paintWords(pos) {
   const l = lines[idx], el = els[idx];
@@ -364,10 +445,19 @@ function paintWords(pos) {
     const [a, b] = l.w[k];
     const dur = Math.min(Math.max(b - a, 1), 1800);
     const p = Math.round(Math.min(Math.max((pos - a) / dur, 0), 1) * 200) / 200;
-    if (p !== s.p) { s.p = p; s.style.setProperty("--p", p); }
+    if (p !== s.p) {
+      if (p > 0 && !(s.p > 0) && pos - a < 250) s.classList.add("hop");      // a little hop as it's sung
+      s.p = p; s.style.setProperty("--p", p);
+    }
   });
 }
-function tick() { update(); requestAnimationFrame(tick); }
+function tick() {
+  update();
+  const pos = position() + offset;
+  updateBreak(pos);
+  paintBeat(pos);
+  requestAnimationFrame(tick);
+}
 
 // ---------- controls (no on-screen text unless you press a key) ----------
 let toastTimer;
@@ -408,6 +498,11 @@ addEventListener("keydown", e => {
     store.set("theme", theme); applyTheme(); toast(theme);
   } else if (e.key === "f" || e.key === "F") {
     document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  } else if (e.key === "[" || e.key === "]") {
+    beatLead += e.key === "]" ? 10 : -10;
+    store.set("beatLead", beatLead); toast(`Beat ${beatLead} ms early`);
+  } else if (e.key === "b" || e.key === "B") {
+    beatOn = !beatOn; store.set("beatOn", beatOn); toast(`Beat effects ${beatOn ? "on" : "off"}`);
   } else if (e.key === "l" || e.key === "L") {
     localStorage.removeItem("token"); location.reload();
   }
@@ -496,6 +591,8 @@ const settle = () => requestAnimationFrame(() => requestAnimationFrame(() =>
       setTrack({ id: q.get("id") || "demo-" + (artist + "-" + name).replace(/\W+/g, "-"), name, artist, album: "", duration_ms: (+secs || 200) * 1000, image: q.get("img") || "" });
       playing = true; basePos = +(q.get("at") || 0) * 1000; baseTime = performance.now();
     }
+    // &bpm=128[&lvl=0.8]: a steady fake beat, to see the pulse without the listener
+    if (q.get("bpm") && track) beatLive = { id: track.id, ref: 0, period: 60000 / +q.get("bpm"), conf: 1, kick: 1, level: +(q.get("lvl") || .8) };
     settle();
     return requestAnimationFrame(tick);
   }

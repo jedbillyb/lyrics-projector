@@ -195,6 +195,7 @@ def status_rows():
         rows.append({"title": rec.get("title", ""), "artist": rec.get("artist", ""),
                      "lines": len(lines), "has_lyrics": rec.get("lines") is not None,
                      "words": sum(1 for a in learned.values() if a.get("w")),
+                     "beats": os.path.exists(os.path.join(CACHE, "beats", name)),
                      "fetched": rec.get("fetched", 0)})
     rows.sort(key=lambda r: -r["fetched"])
     return rows

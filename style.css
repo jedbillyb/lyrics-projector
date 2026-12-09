@@ -4,7 +4,8 @@
 @property --c4 { syntax: "<color>"; inherits: true; initial-value: #ff2b6a; }
 @property --l1 { syntax: "<color>"; inherits: true; initial-value: #ffb3f1; }
 @property --l2 { syntax: "<color>"; inherits: true; initial-value: #b3f1ff; }
-:root { --size: 1; transition: --c1 2.5s, --c2 2.5s, --c3 2.5s, --c4 2.5s, --l1 2.5s, --l2 2.5s; }
+@property --f1 { syntax: "<color>"; inherits: true; initial-value: #ff3ddc; }
+:root { --size: 1; transition: --c1 2.5s, --c2 2.5s, --c3 2.5s, --c4 2.5s, --l1 2.5s, --l2 2.5s, --f1 2.5s; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
   font-family: "Inter", "Helvetica Neue", Arial, system-ui, sans-serif; }
@@ -60,3 +61,23 @@ html.instant .line { animation: none !important; }
   background: linear-gradient(90deg, #fff calc(var(--p, 0) * 112% - 12%), rgba(255,255,255,.42) calc(var(--p, 0) * 112%));
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 .line.on:has(.w) { text-shadow: none; filter: drop-shadow(0 .04em .12em rgba(0,0,0,.35)); }
+
+/* ---- beat: the background pumps on each beat (scale + edge flash, set per frame by app.js) ---- */
+#bg { will-change: transform; }
+#shade { will-change: opacity; }
+#flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; will-change: opacity;
+  background: radial-gradient(ellipse at center, transparent 40%, var(--f1) 108%); }
+
+/* ---- sing-along: words hop as they're sung, choruses come up bigger ---- */
+.line .w { display: inline-block; }
+.line.on .w.hop { animation: hop .34s cubic-bezier(.25,.8,.35,1); }
+@keyframes hop { 30% { transform: translateY(-.08em); } }
+.line.chorus.on { font-size: calc(6.1vw * var(--size)); }
+
+/* ---- instrumental parts: lyrics step aside for a big note that pumps with the beat ---- */
+#note { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-size: calc(15vw * var(--size)); font-weight: 900; line-height: 1; opacity: 0;
+  text-shadow: 0 .03em .15em rgba(0,0,0,.35); transition: opacity .6s; will-change: transform; pointer-events: none; }
+body.brk #lines { opacity: 0; }
+body.brk #note { opacity: .95; }
+body.paused.brk #note { opacity: .35; }

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Serve the lyrics projector at http://127.0.0.1:8888 (must match the Spotify redirect URI).
 
-  /__player   Spotify desktop's exact position over MPRIS (+ words_rev for the current song)
+  /__player   Spotify desktop's exact position over MPRIS (+ words_rev, live beat grid, beats_rev)
   /__lyrics   synced lyrics (LRCLIB, cached in cache/) merged with learned word timings
+  /__beats    the current song's saved beat map (from an earlier play)
   /__art      album art, cached
   /__version  file mtimes, for live reload
   /status     which songs are ready (lyrics / word timing)
@@ -14,6 +15,7 @@ import http.server
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -29,6 +31,8 @@ WATCH = {"css": "style.css", "js": "app.js", "html": "index.html"}
 DATA = os.path.expanduser("~/.local/share/lyrics-projector")
 VENV_PY = os.path.join(DATA, "venv", "bin", "python")
 MODEL = os.path.join(DATA, "models", "base.en", "model.bin")
+BEAT_PORT = 8890            # listen.py sends its live beat grid here (UDP, ~10 per second)
+LIVE_BEAT = {"at": 0.0, "data": None}
 MPRIS = ["busctl", "--user", "--json=short", "get-property", "org.mpris.MediaPlayer2.spotify",
          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Position", "PlaybackStatus", "Metadata"]
 
@@ -57,7 +61,37 @@ def player():
         "length_ms": m.get("mpris:length", 0) / 1000,
         "art": m.get("mpris:artUrl", ""),
         "words_rev": lyrics.words_rev(tid) if tid else 0,
+        "beat": live_beat(tid),
+        "beats_rev": beats_rev(tid) if tid else 0,
     }
+
+
+def beats_path(tid):
+    return os.path.join(lyrics.CACHE, "beats", lyrics.safe(tid) + ".json")
+
+
+def beats_rev(tid):
+    try:
+        return os.stat(beats_path(tid)).st_mtime_ns
+    except OSError:
+        return 0
+
+
+def live_beat(tid):
+    b = LIVE_BEAT["data"]
+    return b if b and tid and b.get("id") == tid and time.time() - LIVE_BEAT["at"] < 2 else None
+
+
+def watch_beats():
+    """Receive listen.py's live beat grid."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", BEAT_PORT))
+    while True:
+        try:
+            LIVE_BEAT["data"] = json.loads(s.recv(4096))
+            LIVE_BEAT["at"] = time.time()
+        except ValueError:
+            pass
 
 
 def watch_player():
@@ -110,7 +144,8 @@ def status_page():
     trs = "".join(
         f"<tr><td>{html.escape(r['title'])}</td><td>{html.escape(r['artist'])}</td>"
         f"<td>{'yes' if r['lines'] else ('none found' if r['has_lyrics'] is False else 'not yet')}</td>"
-        f"<td>{(str(round(100 * r['words'] / r['lines'])) + '%') if r['lines'] else '-'}</td></tr>"
+        f"<td>{(str(round(100 * r['words'] / r['lines'])) + '%') if r['lines'] else '-'}</td>"
+        f"<td>{'yes' if r['beats'] else 'not yet'}</td></tr>"
         for r in rows)
     return f"""<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="10">
 <title>Lyrics status</title>
@@ -118,7 +153,7 @@ def status_page():
 table{{border-collapse:collapse}}td,th{{border-bottom:1px solid #ddd;padding:.35em 1em .35em 0;text-align:left}}</style>
 <h1>Songs</h1><p>{ready} of {len(rows)} songs have word timing. Word timing is learned the first time a song plays.</p>
 <p>{lead}</p>
-<table><tr><th>Song</th><th>Artist</th><th>Lyrics</th><th>Words timed</th></tr>{trs}</table>"""
+<table><tr><th>Song</th><th>Artist</th><th>Lyrics</th><th>Words timed</th><th>Beat map</th></tr>{trs}</table>"""
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -152,6 +187,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             rec = lyrics.get_lyrics(tid, q.get("title", ""), q.get("artist", ""), q.get("album", ""),
                                     float(q.get("dur", 0) or 0))
             return self.send(json.dumps(lyrics.merged(tid, rec)))
+        if path == "/__beats":
+            rec = lyrics.read_json(beats_path(q.get("id", ""))) if q.get("id") else None
+            return self.send(json.dumps(rec)) if rec else self.send(b"null", code=404)
         if path == "/__art":
             data = lyrics.art(q.get("u", ""))
             return self.send(data, "image/jpeg") if data else self.send(b"", "text/plain", 404)
@@ -173,6 +211,7 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
     threading.Thread(target=watch_player, daemon=True).start()
     threading.Thread(target=keep_listener, daemon=True).start()
+    threading.Thread(target=watch_beats, daemon=True).start()
     if "--no-open" not in sys.argv:
         webbrowser.open(url)
     try:

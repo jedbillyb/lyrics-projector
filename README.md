@@ -1,6 +1,6 @@
 # Lyrics Projector
 
-Fullscreen synced lyrics for whatever Spotify is playing, over a moving colour background. Only the lyrics show on screen. Lines light up word by word, timed from the actual audio.
+Fullscreen synced lyrics for whatever Spotify is playing, over a moving colour background that pumps with the beat. Only the lyrics show on screen. Lines light up word by word, timed from the actual audio.
 
 ## Run
 
@@ -17,7 +17,16 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
   - The first time a song plays, lines are learned a few seconds after they're sung. Until then a line fills with an estimate (its words spread at the song's own singing speed, measured from lines already heard), typically about 0.25 s off. Repeated lines (choruses) reuse real timing straight away.
   - From the second play on, every line uses real timing (about 0.1 s consistency).
   - To prep a set, play the playlist through once before the event. It records Spotify's own stream, so turning the laptop's volume down should be fine, but keep Spotify's own volume slider up. `/status` shows which songs are ready (if the percentages climb, it's working).
+- **Beat:** `listen.py` also tracks the beat in the same stream (`beats.py`).
+  - Live: a tempo and phase tracker over the last 8 s predicts the next beats, so pulses are drawn on time even though the TV shows pictures late. About 15 ms off on a steady kick.
+  - Saved: when a song ends, its whole onset curve is beat-tracked and saved to `cache/beats/` (about 2 ms off). Later plays pulse from the very first beat, know where the drums drop out, and brighten with the song's loud parts.
 - **Offline:** once a song has been played, its lyrics, word timing and album art are cached, so the show needs no internet (downloaded Spotify songs play offline too).
+
+## Look
+
+- Background pumps on every beat (scale and an edge flash), harder in loud parts; it brightens with the song's energy and in choruses.
+- Words hop as they're sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
+- Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. They come back 3 s before the next line.
 
 ## Live changes
 
@@ -29,11 +38,13 @@ Edits to `style.css` swap in place. Edits to `app.js` or `index.html` reload the
 - Left / Right: nudge sync 0.1s (Shift: 0.5s), 0 resets
 - + / -: text size
 - C: colour theme (album colours, Neon, Sunset, Ocean, Candy, Lime)
+- B: beat effects on/off
+- [ / ]: beat timing, 10 ms per press (starts 80 ms early, for the TV's picture delay). If pulses land after the kick, press ]
 - F: fullscreen
 - L: log out (Web API mode)
 
 ## Testing
 
-Demo without Spotify: `http://127.0.0.1:8888/?demo=Queen|Bohemian Rhapsody|354&at=55`. Add `&img=<cover url>` to test album colours, or `&id=<spotify track id>` to replay a song's learned word timing.
+Demo without Spotify: `http://127.0.0.1:8888/?demo=Queen|Bohemian Rhapsody|354&at=55`. Add `&img=<cover url>` to test album colours, `&id=<spotify track id>` to replay a song's learned word timing, or `&bpm=128` for a steady fake beat.
 
 Spotify app: "Lyrics Projector" on developer.spotify.com, redirect URI `http://127.0.0.1:8888/callback`.

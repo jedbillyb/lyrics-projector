@@ -17,12 +17,14 @@ import json
 import os
 import queue
 import signal
+import socket
 import subprocess
 import threading
 import time
 
 import numpy as np
 
+import beats
 import lyrics
 from wordsync import SR, Aligner
 
@@ -35,6 +37,9 @@ MAX_WIN = 14.0        # s of lines per alignment window (Whisper's limit is 30)
 MAX_GAP = 8.0         # s; a longer gap between lines starts a new group
 BLOCK = 160           # coverage bookkeeping granularity (10 ms)
 SYNC = os.path.join(lyrics.CACHE, "sync.json")
+BEATS_DIR = os.path.join(lyrics.CACHE, "beats")
+BEAT_UDP = ("127.0.0.1", 8890)  # serve.py hands the live beat grid to the page
+os.makedirs(BEATS_DIR, exist_ok=True)
 
 
 def log(*a):
@@ -100,6 +105,10 @@ class Track:
         self.deltas = []              # s, first sung word minus LRC time, per learned line
         self.off = None               # smoothed (song sample index - capture counter)
         self.counter = 0
+        nf = len(self.audio) // beats.HOP + 1                     # beat analysis, per 10 ms frame
+        self.on, self.bass, self.pow = (np.zeros(nf, np.float32) for _ in range(3))
+        self.fhave = np.zeros(nf, bool)
+        self.feat, self.tracker = beats.Features(), beats.Tracker()
 
     def write(self, i0, samples):
         i0 = max(0, i0)
@@ -164,6 +173,7 @@ class Listener:
         self.jobs = queue.Queue()
         self.track = None
         self.n = 0
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sync = lyrics.read_json(SYNC) or {}
         self.song_shifts = sync.get("songs", {})
         threading.Thread(target=self._worker, daemon=True).start()
@@ -224,19 +234,72 @@ class Listener:
             return
         tid, pos, _, dur = st
         if not self.track or self.track.id != tid:
+            if self.track:
+                threading.Thread(target=self.save_beats, args=(self.track,), daemon=True).start()
             self.track = Track(tid, dur)
             log("track", tid)
         tr = self.track
         target = pos * SR - tr.counter
         if tr.off is None or abs(target - tr.off) > 0.3 * SR:     # start, seek or resume: lock on
             tr.off = target
+            tr.feat, tr.tracker = beats.Features(), beats.Tracker()
         else:                                                     # follow slow clock drift
             tr.off += 0.02 * (target - tr.off)
-        tr.write(int(round(tr.counter + tr.off)), samples)
+        i0 = int(round(tr.counter + tr.off))
+        tr.write(i0, samples)
         tr.counter += len(samples)
         self.n += 1
+        self.beat(tr, i0, samples)
         if self.n % 10 == 0:
             self.schedule(tr, pos)
+
+    # -- beat: live grid for the page, and the whole song's onsets for its saved beat map --
+    def beat(self, tr, i0, samples):
+        on, bass, loud, valid = tr.feat.push(samples)
+        t = (i0 - (beats.NFFT - beats.HOP) + beats.HOP * np.arange(len(on))) / SR + beats.ONSET_AT
+        fi = np.round(t * beats.FPS).astype(int)
+        ok = valid & (fi >= 0) & (fi < len(tr.on))
+        tr.on[fi[ok]], tr.bass[fi[ok]], tr.pow[fi[ok]] = on[ok], bass[ok], 10 ** (loud[ok] / 10)
+        tr.fhave[fi[ok]] = True
+        tr.tracker.push(np.where(valid, on, 0), np.where(valid, bass, 0), loud, t[-1])
+        if self.n % 2:
+            return
+        tr.tracker.estimate()
+        st = tr.tracker.state()
+        if st:
+            st["id"] = tr.id
+            try:
+                self.sock.sendto(json.dumps(st).encode(), BEAT_UDP)
+            except OSError:
+                pass
+
+    def save_beats(self, tr):
+        """A song finished (or was left): merge what we heard with earlier plays, save its beat map."""
+        try:
+            base = os.path.join(BEATS_DIR, lyrics.safe(tr.id))
+            on, bass, pw, have = tr.on, tr.bass, tr.pow, tr.fhave
+            if have.sum() < 10 * beats.FPS:
+                return
+            try:
+                with np.load(base + ".npz") as old:
+                    k = min(len(have), len(old["have"]))
+                    fill = old["have"][:k] & ~have[:k]
+                    for a, name in ((on, "on"), (bass, "bass"), (pw, "pow")):
+                        a[:k][fill] = old[name][:k][fill].astype(np.float32)
+                    have[:k] |= old["have"][:k]
+            except (OSError, KeyError, ValueError):
+                pass
+            with open(base + ".npz.tmp", "wb") as f:
+                np.savez_compressed(f, on=on.astype(np.float16), bass=bass.astype(np.float16),
+                                    pow=pw.astype(np.float16), have=have)
+            os.replace(base + ".npz.tmp", base + ".npz")
+            grid = beats.song_grid(on, bass, pw, have)
+            if grid:
+                lyrics.write_json(base + ".json", grid)
+                log(f"beat map {tr.id}: {grid['bpm']} bpm, {len(grid['beats'])} beats, "
+                    f"{have.mean() * 100:.0f}% heard")
+        except Exception as e:
+            log("beat map failed:", repr(e))
 
     # -- deciding what to align --
     def schedule(self, tr, pos):
