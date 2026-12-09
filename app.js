@@ -34,7 +34,9 @@ let theme = store.get("theme", themeNames[0]);
 if (!themeNames.includes(theme)) theme = themeNames[0];
 let albumHues = null;
 
+let curHues = [300, 190, 265, 335];
 function applyHues(h) {
+  curHues = h;
   const r = document.documentElement.style;
   h.forEach((x, i) => r.setProperty(`--c${i + 1}`, `hsl(${x} 90% 52%)`));
   r.setProperty("--l1", `hsl(${h[0]} 100% 82%)`);
@@ -492,6 +494,7 @@ function tick() {
   paintYmca(pos);
   paintBeat(pos);
   paintConfetti(pos);
+  paintFx(pos);
   requestAnimationFrame(tick);
 }
 
@@ -554,7 +557,7 @@ function paintYmca(pos) {
       if (pos >= y.ts[0] - letterLead - 300 && pos < y.end) { cur = { ...y, k }; break; }
     }
   }
-  if (cur && cur.k !== ymcaKey) { ymcaKey = cur.k; ymcaEls.forEach(e => e.classList.remove("hit")); }
+  if (cur && cur.k !== ymcaKey) { ymcaKey = cur.k; ymcaEls.forEach(e => e.classList.remove("hit")); streamers(12); }
   if (!!cur !== ymcaOn) { ymcaOn = !!cur; document.body.classList.toggle("ymca-on", ymcaOn); }
   if (!cur) return;
   ymcaEls.forEach((e, i) => {
@@ -573,9 +576,9 @@ const CONF = ["#ff3b4e", "#ffd21f", "#2ee66b", "#2b9bff", "#c04bff", "#ffffff", 
 const bit = (x, y, vx, vy) => ({ x, y, vx, vy, r: Math.random() * 6.3, vr: (Math.random() - .5) * 14,
   w: 7 + Math.random() * 9, h: 4 + Math.random() * 5, c: CONF[Math.random() * CONF.length | 0],
   ph: Math.random() * 6.3 });
-function burst() {
+function burst(n = 90) {
   const W = innerWidth, H = innerHeight, s = H / 720;
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < n; i++) {
     const side = i & 1, sp = (1100 + Math.random() * 900) * s, ang = (side ? 112 : 68) * Math.PI / 180 + (Math.random() - .5) * .5;
     bits.push(bit(side ? W : 0, H, Math.cos(ang) * sp, -Math.sin(ang) * sp));
   }
@@ -590,7 +593,7 @@ function paintConfetti(pos) {
   const c = cv(), W = innerWidth, H = innerHeight;
   if (now < rainUntil) for (let n = Math.round(dt * 160 + Math.random()); n > 0; n--)
     bits.push(bit(Math.random() * W, -20, (Math.random() - .5) * 120, 80 + Math.random() * 160));
-  if (!bits.length) { if (c.width) c.width = 0; return; }
+  if (!bits.length && !balloons.length) { if (c.width) c.width = 0; return; }   // nothing to draw: free the canvas
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   const x = c.getContext("2d");
   x.clearRect(0, 0, W, H);
@@ -601,6 +604,130 @@ function paintConfetti(pos) {
     if (b.y > H + 30) return false;
     x.save(); x.translate(b.x, b.y); x.rotate(b.r); x.scale(1, Math.cos(b.ph));
     x.fillStyle = b.c; x.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); x.restore();
+    return true;
+  });
+}
+
+// ---------- party effects ----------
+// Every song: mirror-ball sparkles drift across the background (bright in choruses), and each
+// chorus opens with fireworks on its first three beats and a little confetti from the corners.
+// YMCA: streamers fall with every Y.M.C.A., and balloons float up after the last one.
+const fxb = () => $("fxb");
+const SPOT = (() => {                             // one soft light speck, drawn once, stamped many times
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(.25, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = "rgba(255,255,255,.7)"; x.fillRect(30, 4, 4, 56); x.fillRect(4, 30, 56, 4);
+  return c;
+})();
+const specks = Array.from({ length: 38 }, () => ({ u: Math.random(), y: Math.random(), z: .5 + Math.random(), ph: Math.random() * 6.3 }));
+let rockets = [], sparks = [], ribbons = [], balloons = [], balloonPlan = 0, balloonsFor = null, chorusBlock = -1, lastFx = 0;
+
+function celebrate(l) {                           // a chorus starts: fireworks on its first three beats
+  const w0 = l.w ? l.w[0][0] : l.start + LEAD_MS, g = beatAt(w0);
+  const per = g.period >= 330 && g.period <= 650 ? g.period : 470;
+  [.25, .75, .5].forEach((x, i) => rockets.push({ at: w0 + i * per, x: x + (Math.random() - .5) * .12,
+    y: .18 + Math.random() * .15, hue: curHues[i % curHues.length] }));
+  if (!ymcaSong) burst(36);
+}
+function streamers(n) {
+  const W = innerWidth, s = innerHeight / 720;
+  for (let i = 0; i < n; i++) ribbons.push({ x: Math.random() * W, y: -(40 + Math.random() * 300) * s,
+    vy: (110 + Math.random() * 90) * s, L: (120 + Math.random() * 110) * s, ph: Math.random() * 6.3,
+    c: CONF[i % 5], amp: (8 + Math.random() * 8) * s });
+}
+
+function paintFx(pos) {
+  const now = performance.now(), dt = Math.min(.05, (now - lastFx) / 1000);
+  lastFx = now;
+  const c = fxb(), W = innerWidth, H = innerHeight, s = H / 720;
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const x = c.getContext("2d");
+  x.clearRect(0, 0, W, H);
+  x.globalCompositeOperation = "lighter";
+
+  // mirror ball: specks sweep slowly sideways and twinkle; faint in verses, bright in choruses
+  const live = playing && track, glow = (.18 + .62 * chorusAmt) * (live ? 1 : .4);
+  for (const p of specks) {
+    p.u = (p.u + dt * .018 * p.z) % 1.1; p.ph += dt * (1.5 + p.z);
+    const a = glow * (.35 + .65 * Math.abs(Math.sin(p.ph)));
+    if (a < .02) continue;
+    const r = (7 + 9 * p.z) * s * (1 + .5 * Math.abs(Math.sin(p.ph * .5)));
+    x.globalAlpha = Math.min(1, a);
+    x.drawImage(SPOT, (p.u - .05) * W - r, p.y * H - r, r * 2, r * 2);
+  }
+  x.globalAlpha = 1;
+
+  // a chorus starting (not when jumping into the middle of one)
+  if (live && lines && lines[idx] && lines[idx].chorus && !inBreak) {
+    let b = idx; while (b > 0 && lines[b - 1].chorus) b--;
+    if (b !== chorusBlock) { chorusBlock = b; if (b === idx && pos - lines[idx].start < 800) celebrate(lines[idx]); }
+  } else if (lines && lines[idx] && !lines[idx].chorus) chorusBlock = -1;
+
+  // fireworks: a rocket climbs for 0.7 s and bursts on the beat
+  rockets = rockets.filter(r => {
+    const left = r.at - pos;
+    if (left > 700 || left < -1500) return left > 700;
+    if (left > 0) {
+      const k = 1 - left / 700, y = H - (H - r.y * H) * (1 - (1 - k) ** 2);
+      x.fillStyle = `hsl(${r.hue} 100% 75%)`; x.beginPath(); x.arc(r.x * W, y, 3 * s, 0, 7); x.fill();
+      return true;
+    }
+    for (let i = 0; i < 80; i++) {
+      const a = Math.random() * 6.3, v = (90 + Math.random() * 260) * s;
+      sparks.push({ x: r.x * W, y: r.y * H, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, fade: .55 + Math.random() * .5,
+        hue: Math.random() < .2 ? null : r.hue + (Math.random() - .5) * 30 });
+    }
+    return false;
+  });
+  sparks = sparks.filter(p => {
+    p.vy += 120 * s * dt; p.vx *= 1 - 1.2 * dt; p.vy *= 1 - 1.2 * dt;
+    const ox = p.x, oy = p.y;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * p.fade;
+    if (p.life <= 0) return false;
+    x.strokeStyle = p.hue == null ? `rgba(255,255,255,${p.life})` : `hsla(${p.hue} 100% 65% / ${p.life})`;
+    x.lineWidth = 2.6 * s; x.beginPath(); x.moveTo(ox - p.vx * .04, oy - p.vy * .04); x.lineTo(p.x, p.y); x.stroke();
+    return true;
+  });
+  x.globalCompositeOperation = "source-over";
+
+  // streamers: curly ribbons that sway down behind the letters
+  x.lineCap = "round";
+  ribbons = ribbons.filter(r => {
+    r.y += r.vy * dt; r.ph += dt * 3;
+    if (r.y > H + 20) return false;
+    x.strokeStyle = r.c; x.lineWidth = 5 * s; x.beginPath();
+    for (let q = 0; q <= r.L; q += 6 * s) {
+      const px = r.x + Math.sin(r.ph + q / (18 * s)) * r.amp, py = r.y - q;
+      q ? x.lineTo(px, py) : x.moveTo(px, py);
+    }
+    x.stroke();
+    return true;
+  });
+
+  // balloons: after the song's last Y.M.C.A., a wave of them floats up (once per play)
+  if (ymcaSong && track && pos >= finaleAt + 1500 && balloonsFor !== finaleAt) { balloonsFor = finaleAt; balloonPlan = 30; }
+  if (ymcaSong && pos < finaleAt - 2000) balloonsFor = null;
+  if (balloonPlan > 0 && Math.random() < dt * 6) {
+    balloonPlan--;
+    const r = (30 + Math.random() * 22) * s;
+    balloons.push({ x: (.05 + Math.random() * .9) * W, y: H + r * 4, vy: (120 + Math.random() * 90) * s, r,
+      hue: [355, 48, 135, 212, 290, 25][Math.random() * 6 | 0], ph: Math.random() * 6.3 });
+  }
+  const f = cv().getContext("2d");               // balloons go in front, with the confetti (cleared above)
+  balloons = balloons.filter(b => {
+    b.y -= b.vy * dt; b.ph += dt * 1.6;
+    const bx = b.x + Math.sin(b.ph) * 14 * s;
+    if (b.y < -b.r * 5) return false;
+    f.strokeStyle = "rgba(255,255,255,.7)"; f.lineWidth = 1.5 * s; f.beginPath(); f.moveTo(bx, b.y + b.r * 1.15);
+    for (let q = 1; q <= 8; q++) f.lineTo(bx + Math.sin(b.ph * 2 + q) * 4 * s, b.y + b.r * 1.15 + q * b.r * .3);
+    f.stroke();
+    f.fillStyle = `hsl(${b.hue} 85% 56%)`;
+    f.beginPath(); f.ellipse(bx, b.y, b.r, b.r * 1.17, 0, 0, 7); f.fill();
+    f.beginPath(); f.moveTo(bx, b.y + b.r * 1.1); f.lineTo(bx - 6 * s, b.y + b.r * 1.3); f.lineTo(bx + 6 * s, b.y + b.r * 1.3); f.fill();
+    f.fillStyle = "rgba(255,255,255,.35)";
+    f.beginPath(); f.ellipse(bx - b.r * .35, b.y - b.r * .45, b.r * .22, b.r * .34, -.5, 0, 7); f.fill();
     return true;
   });
 }

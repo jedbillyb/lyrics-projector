@@ -109,4 +109,4 @@ body.ymca-on #lines { opacity: 0; scale: 1.12; filter: blur(.8vw);
   text-shadow: .035em .035em 0 var(--k), 0 0 .25em var(--k), .05em .07em .2em rgba(0,0,0,.35); }
 @keyframes slam { 0% { opacity: 0; transform: scale(2.4) rotate(-10deg); } 40% { opacity: 1; transform: scale(.93) rotate(1deg); }
   100% { opacity: 1; transform: scale(1) rotate(0); } }
-#confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+#confetti, #fxb { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
