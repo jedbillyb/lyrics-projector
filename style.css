@@ -92,7 +92,7 @@ body.brk #lines { opacity: 0; transition: transform .55s cubic-bezier(.2,.7,.2,1
 body.brk #note { opacity: .95; transition: opacity .5s .3s; }
 body.paused.brk #note { opacity: .35; }
 
-/* ---- YMCA: giant letters (with the arm move) slammed in on each beat ---- */
+/* ---- YMCA: giant letters slammed in on each beat ---- */
 /* lyrics <-> letters: one zooms and blurs away while the other comes into focus */
 #ymca { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2vw;
   opacity: 0; scale: .9; filter: blur(1vw); pointer-events: none; will-change: transform, opacity, filter;
@@ -103,14 +103,9 @@ body.ymca-song #lines { transition: transform .55s cubic-bezier(.2,.7,.2,1),
   opacity .45s ease .15s, scale .55s cubic-bezier(.2,.7,.2,1) .15s, filter .45s ease .15s; }
 body.ymca-on #lines { opacity: 0; scale: 1.12; filter: blur(.8vw);
   transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .3s ease, scale .35s ease-in, filter .3s ease; }
-.yl { width: 22vw; display: flex; flex-direction: column; align-items: center; opacity: 0; }
+.yl { width: 23vw; display: flex; flex-direction: column; align-items: center; opacity: 0; }
 .yl.hit { opacity: 1; animation: slam .45s cubic-bezier(.2,1.5,.4,1) both; }
-.yl svg { height: 36vh; overflow: visible; stroke-linecap: round; stroke-linejoin: round;
-  filter: drop-shadow(0 0 1.4vh var(--k)); }
-.yl svg * { fill: none; }
-.yl svg .o { stroke: rgba(0,0,0,.55); stroke-width: 17; }
-.yl svg .f { stroke: #fff; stroke-width: 9; }
-.yl b { font-size: 17vw; font-weight: 900; line-height: .9; color: #fff;
+.yl b { font-size: 22vw; font-weight: 900; line-height: .9; color: #fff;
   text-shadow: .035em .035em 0 var(--k), 0 0 .25em var(--k), .05em .07em .2em rgba(0,0,0,.35); }
 @keyframes slam { 0% { opacity: 0; transform: scale(2.4) rotate(-10deg); } 55% { opacity: 1; transform: scale(.93) rotate(1deg); }
   100% { opacity: 1; transform: scale(1) rotate(0); } }
