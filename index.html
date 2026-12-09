@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyrics</title>
+<style>
+  :root { --size: 1; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
+    font-family: "Inter", "Helvetica Neue", Arial, system-ui, sans-serif; }
+  body.idle { cursor: none; }
+
+  #stage { position: fixed; inset: 0; }
+  #lines { position: absolute; left: 0; right: 0; top: 50%;
+    transition: transform .55s cubic-bezier(.2,.7,.2,1); will-change: transform; }
+  .line { width: 90vw; margin: 0 auto; text-align: center; font-weight: 800;
+    font-size: calc(5.2vw * var(--size)); line-height: 1.15; padding: calc(1.6vw * var(--size)) 0;
+    letter-spacing: -.01em; opacity: 0; transform: scale(.86);
+    transition: opacity .45s ease, transform .45s cubic-bezier(.2,.7,.2,1); }
+  .line.on { transform: scale(1); }
+  .line.gap { font-size: calc(4vw * var(--size)); }
+  .line.intro .t { display: block; }
+  .line.intro .a { display: block; font-weight: 500; opacity: .6; font-size: .55em; margin-top: .3em; }
+
+  #center { position: fixed; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; gap: 2vh; padding: 5vw; }
+  #center.show { display: flex; }
+  #center h1 { font-size: calc(5vw * var(--size)); font-weight: 800; line-height: 1.1; }
+  #center p { font-size: calc(2.4vw * var(--size)); opacity: .6; }
+  #center small { font-size: 1.2vw; opacity: .35; margin-top: 2vh; }
+  button { font: inherit; font-size: 1.6rem; font-weight: 700; padding: .8em 1.8em; border-radius: 999px;
+    border: 2px solid #fff; background: #000; color: #fff; cursor: pointer; }
+  button:hover { background: #fff; color: #000; }
+
+  #meta { position: fixed; left: 2vw; bottom: 2vh; font-size: 1.4vw; opacity: .45;
+    transition: opacity .4s; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
+  #meta.hide { opacity: 0; }
+  #toast { position: fixed; right: 2vw; bottom: 2vh; font-size: 1.3vw; padding: .4em .9em;
+    border: 1px solid #fff; border-radius: 6px; opacity: 0; transition: opacity .3s; font-variant-numeric: tabular-nums; }
+  #toast.show { opacity: .9; }
+  #help { position: fixed; top: 2vh; right: 2vw; font-size: .95rem; line-height: 1.6; opacity: 0;
+    transition: opacity .3s; text-align: right; }
+  body:not(.idle) #help { opacity: .5; }
+  body.paused #lines { opacity: .35; transition: opacity .6s; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="lines"></div></div>
+<div id="center"></div>
+<div id="meta"></div>
+<div id="toast"></div>
+<div id="help">← → sync offset (shift = big step) · 0 reset<br>+ − text size · M song info · F fullscreen · L log out</div>
+
+<script>
+const CLIENT_ID = "65c6a38a5bde4f43badba732a39388f8";
+const REDIRECT = "http://127.0.0.1:8888/callback";
+const SCOPES = "user-read-currently-playing user-read-playback-state";
+const POLL_MS = 1000;
+
+// Spotify only accepts the exact redirect host, so bounce localhost -> 127.0.0.1
+if (location.hostname === "localhost") location.replace(location.href.replace("localhost", "127.0.0.1"));
+
+const $ = id => document.getElementById(id);
+const store = {
+  get: (k, d) => { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+};
+
+// ---------- settings ----------
+let offset = store.get("offset", 0);          // ms added to playback position
+let size = store.get("size", 1);
+let showMeta = store.get("showMeta", true);
+document.documentElement.style.setProperty("--size", size);
+$("meta").classList.toggle("hide", !showMeta);
+
+// ---------- auth (PKCE, no secret) ----------
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function login() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(64)));
+  sessionStorage.setItem("verifier", verifier);
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
+    client_id: CLIENT_ID, response_type: "code", redirect_uri: REDIRECT,
+    code_challenge_method: "S256", code_challenge: challenge, scope: SCOPES,
+  });
+}
+
+async function tokenRequest(params) {
+  const r = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: CLIENT_ID, ...params }),
+  });
+  if (!r.ok) throw new Error("token " + r.status);
+  const j = await r.json();
+  const tok = store.get("token", {});
+  store.set("token", {
+    access: j.access_token,
+    refresh: j.refresh_token || tok.refresh,
+    expires: Date.now() + (j.expires_in - 60) * 1000,
+  });
+}
+
+async function accessToken() {
+  const tok = store.get("token", null);
+  if (!tok) return null;
+  if (Date.now() > tok.expires) {
+    try { await tokenRequest({ grant_type: "refresh_token", refresh_token: tok.refresh }); }
+    catch { localStorage.removeItem("token"); return null; }
+  }
+  return store.get("token").access;
+}
+
+async function api(path) {
+  const t = await accessToken();
+  if (!t) throw new Error("auth");
+  const r = await fetch("https://api.spotify.com/v1" + path, { headers: { Authorization: "Bearer " + t } });
+  if (r.status === 401) { const tok = store.get("token"); tok.expires = 0; store.set("token", tok); }
+  return r;
+}
+
+// ---------- lyrics (LRCLIB) ----------
+const lyricCache = new Map();
+
+function parseLRC(s) {
+  const out = [];
+  for (const raw of s.split(/\r?\n/)) {
+    const tags = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    if (!tags.length) continue;
+    const text = raw.replace(/\[[^\]]*\]/g, "").trim();
+    for (const m of tags) out.push({ t: (+m[1] * 60 + +m[2]) * 1000, text });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+const cleanTitle = n => n
+  .replace(/\s*[-–]\s*(.*(remaster|version|edit|mix|live|mono|stereo|demo|acoustic).*)$/i, "")
+  .replace(/\s*[(\[](feat|with|ft)\.?[^)\]]*[)\]]/gi, "").trim();
+
+function fetchLyrics(track) {
+  if (lyricCache.has(track.id)) return lyricCache.get(track.id);
+  const p = (async () => {
+    const dur = Math.round(track.duration_ms / 1000);
+    const artist = track.artist, name = track.name;
+    try {
+      const r = await fetch("https://lrclib.net/api/get?" + new URLSearchParams({
+        artist_name: artist, track_name: name, album_name: track.album || "", duration: dur }));
+      if (r.ok) { const j = await r.json(); if (j.syncedLyrics) return parseLRC(j.syncedLyrics); }
+    } catch {}
+    for (const q of [name, cleanTitle(name)]) {
+      try {
+        const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ artist_name: artist, track_name: q }));
+        if (!r.ok) continue;
+        const hits = (await r.json()).filter(h => h.syncedLyrics && Math.abs(h.duration - dur) <= 4)
+          .sort((a, b) => Math.abs(a.duration - dur) - Math.abs(b.duration - dur));
+        if (hits.length) return parseLRC(hits[0].syncedLyrics);
+      } catch {}
+    }
+    return null;
+  })();
+  lyricCache.set(track.id, p);
+  p.then(v => { if (v === null) setTimeout(() => lyricCache.delete(track.id), 60000); });
+  return p;
+}
+
+// ---------- playback state ----------
+let track = null;        // {id, name, artist, album, duration_ms}
+let playing = false;
+let basePos = 0, baseTime = 0;
+let lines = null;        // [{t, text}] or null
+let els = [];
+let idx = -2;
+
+const position = () => basePos + (playing ? performance.now() - baseTime : 0);
+
+function setTrack(t) {
+  track = t; lines = null; idx = -2;
+  $("meta").textContent = t ? `${t.name} · ${t.artist}` : "";
+  render();
+  if (!t) return;
+  fetchLyrics(t).then(l => { if (track && track.id === t.id) { lines = l; build(); } });
+  prefetchNext();
+}
+
+async function prefetchNext() {
+  try {
+    const r = await api("/me/player/queue");
+    if (!r.ok) return;
+    const n = (await r.json()).queue?.[0];
+    if (n && n.type === "track") fetchLyrics(toTrack(n));
+  } catch {}
+}
+
+const toTrack = it => ({ id: it.id || it.uri, name: it.name, artist: it.artists?.[0]?.name || it.show?.name || "",
+  album: it.album?.name || "", duration_ms: it.duration_ms });
+
+async function poll() {
+  try {
+    const t0 = performance.now();
+    const r = await api("/me/player/currently-playing");
+    const t1 = performance.now();
+    if (r.status === 429) { return setTimeout(poll, (+r.headers.get("Retry-After") || 5) * 1000); }
+    if (r.status === 204 || !r.ok) { if (track) setTrack(null); playing = false; showIdle("Nothing playing", "Start something on Spotify"); }
+    else {
+      const j = await r.json();
+      if (!j.item) { showIdle("Nothing playing", ""); }
+      else {
+        const t = toTrack(j.item);
+        const measured = j.progress_ms + (t1 - t0) / 2;
+        const changed = !track || track.id !== t.id;
+        if (changed) setTrack(t);
+        const drift = Math.abs(position() - measured);
+        if (changed || playing !== j.is_playing || drift > 250) {
+          basePos = measured; baseTime = performance.now();
+        }
+        playing = j.is_playing;
+        document.body.classList.toggle("paused", !playing);
+      }
+    }
+  } catch (e) {
+    if (e.message === "auth") return showLogin();
+  }
+  setTimeout(poll, POLL_MS);
+}
+
+// ---------- rendering ----------
+function showIdle(title, sub, note) {
+  $("lines").innerHTML = ""; els = [];
+  $("center").innerHTML = `<h1></h1><p></p>${note ? "<small></small>" : ""}`;
+  $("center").querySelector("h1").textContent = title;
+  $("center").querySelector("p").textContent = sub;
+  if (note) $("center").querySelector("small").textContent = note;
+  $("center").classList.add("show");
+}
+
+function showLogin() {
+  $("center").innerHTML = `<h1>Lyrics Projector</h1><p>Connect your Spotify to start</p><div style="margin-top:3vh"><button id="go">Connect Spotify</button></div>`;
+  $("center").classList.add("show");
+  $("go").onclick = login;
+}
+
+function render() {
+  if (!track) return;
+  if (lines === null) showIdle(track.name, track.artist, "Loading lyrics…");
+}
+
+function build() {
+  if (!lines || !lines.length) {
+    showIdle(track.name, track.artist, lines === null ? "No synced lyrics for this one" : "");
+    return;
+  }
+  $("center").classList.remove("show");
+  const list = [];
+  if (lines[0].t > 0) list.push({ t: 0, intro: true });
+  for (const l of lines) list.push(l);
+  lines = list;
+  const box = $("lines");
+  box.innerHTML = "";
+  els = lines.map(l => {
+    const d = document.createElement("div");
+    d.className = "line";
+    if (l.intro) {
+      d.classList.add("intro");
+      d.innerHTML = '<span class="t"></span><span class="a"></span>';
+      d.querySelector(".t").textContent = track.name;
+      d.querySelector(".a").textContent = track.artist;
+    } else if (!l.text) { d.classList.add("gap"); d.textContent = "♪"; }
+    else d.textContent = l.text;
+    box.appendChild(d);
+    return d;
+  });
+  idx = -2;
+  update(true);
+}
+
+function update(force) {
+  if (lines && els.length) {
+    const pos = position() + offset;
+    let i = 0;
+    while (i + 1 < lines.length && lines[i + 1].t <= pos) i++;
+    if (i !== idx || force === true) {
+      idx = i;
+      els.forEach((el, k) => {
+        const d = k - idx;
+        el.classList.toggle("on", d === 0);
+        el.style.opacity = d === 0 ? 1 : d === 1 ? .32 : d === 2 ? .14 : d === -1 ? .16 : 0;
+      });
+      const el = els[idx];
+      $("lines").style.transform = `translateY(${-(el.offsetTop + el.offsetHeight / 2)}px)`;
+    }
+  }
+}
+function tick() { update(); requestAnimationFrame(tick); }
+
+// ---------- controls ----------
+let toastTimer;
+function toast(msg) {
+  $("toast").textContent = msg; $("toast").classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 1500);
+}
+const relayout = () => setTimeout(() => update(true), 50);
+
+addEventListener("keydown", e => {
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    offset += (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 500 : 100);
+    store.set("offset", offset);
+    toast(`Lyrics ${offset >= 0 ? "+" : ""}${(offset / 1000).toFixed(1)}s ${offset > 0 ? "earlier" : offset < 0 ? "later" : ""}`);
+  } else if (e.key === "0") { offset = 0; store.set("offset", 0); toast("Offset reset"); }
+  else if (e.key === "+" || e.key === "=" || e.key === "-") {
+    size = Math.max(.5, Math.min(2, +(size + (e.key === "-" ? -.1 : .1)).toFixed(2)));
+    store.set("size", size); document.documentElement.style.setProperty("--size", size);
+    toast(`Text ${Math.round(size * 100)}%`); relayout();
+  } else if (e.key === "m" || e.key === "M") {
+    showMeta = !showMeta; store.set("showMeta", showMeta); $("meta").classList.toggle("hide", !showMeta);
+  } else if (e.key === "f" || e.key === "F") {
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  } else if (e.key === "l" || e.key === "L") {
+    localStorage.removeItem("token"); location.reload();
+  }
+});
+addEventListener("resize", relayout);
+
+let idleTimer;
+addEventListener("mousemove", () => {
+  document.body.classList.remove("idle");
+  clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add("idle"), 2500);
+});
+idleTimer = setTimeout(() => document.body.classList.add("idle"), 2500);
+
+// ---------- start ----------
+(async () => {
+  const q = new URLSearchParams(location.search);
+
+  // Demo mode for testing the look without Spotify: ?demo=Artist|Track|seconds
+  if (q.get("demo")) {
+    const [artist, name, secs] = q.get("demo").split("|");
+    setTrack({ id: "demo", name, artist, album: "", duration_ms: (+secs || 200) * 1000 });
+    playing = true; basePos = +(q.get("at") || 0) * 1000; baseTime = performance.now();
+    return requestAnimationFrame(tick);
+  }
+
+  if (q.get("code")) {
+    try {
+      await tokenRequest({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: REDIRECT,
+        code_verifier: sessionStorage.getItem("verifier") });
+    } catch { showIdle("Login failed", "Press L and try again"); }
+    history.replaceState(null, "", "/");
+  }
+  if (!(await accessToken())) return showLogin();
+  requestAnimationFrame(tick);
+  poll();
+})();
+</script>
+</body>
+</html>
