@@ -41,14 +41,10 @@
     letter-spacing: -.01em; opacity: 0; transform: scale(.84);
     text-shadow: 0 .05em .4em rgba(0,0,0,.45);
     transition: opacity .45s ease, transform .45s cubic-bezier(.2,.7,.2,1); }
-  .line.on { transform: scale(1); text-shadow: none;
-    background: linear-gradient(100deg, #fff 0%, var(--l1) 25%, #fff 50%, var(--l2) 75%, #fff 100%);
-    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 0 .22em var(--c1)) drop-shadow(0 .06em .25em rgba(0,0,0,.6));
-    animation: pop .5s cubic-bezier(.2,1.6,.4,1), shimmer 6s linear infinite; }
+  .line.on { transform: scale(1); color: #fff; text-shadow: 0 .04em .12em rgba(0,0,0,.35);
+    animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
   .line.gap { font-size: calc(4.4vw * var(--size)); }
   @keyframes pop { 0% { transform: scale(.9); } 100% { transform: scale(1); } }
-  @keyframes shimmer { from { background-position: 0% 0; } to { background-position: 300% 0; } }
 
   /* ---- login (only before first connect) ---- */
   #login { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; }
