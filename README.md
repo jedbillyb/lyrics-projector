@@ -1,18 +1,27 @@
 # Lyrics Projector
 
-Fullscreen synced lyrics for whatever Spotify is playing (any device on your account), over a moving colour background. Lyrics come from LRCLIB. Only the lyrics show on screen.
+Fullscreen synced lyrics for whatever Spotify is playing, over a moving colour background. Only the lyrics show on screen. Lines light up word by word, timed from the actual audio.
 
 ## Run
 
+    ./setup.sh          # once: word timing (Python venv + 140 MB Whisper model in ~/.local/share/lyrics-projector)
     python3 serve.py
 
-Opens http://127.0.0.1:8888.
+Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song status: http://127.0.0.1:8888/status
 
-Timing: when the Spotify desktop app runs on the same machine, serve.py reads its exact position over MPRIS (`/__player`), so no login is needed and sync is within a few ms. Otherwise (e.g. playing from a phone) it falls back to the Spotify Web API: click Connect Spotify once. The Web API runs about 1.3s ahead of the real audio, so expect to nudge the sync in that mode.
+## How timing works
 
-Live reload: edits to `style.css` swap in place; edits to `app.js` or `index.html` reload the page with the song, lyrics and position carried over. An `app.js` with a syntax error is ignored, so the running screen keeps going.
+- **Position:** with the Spotify desktop app on the same machine, serve.py reads its exact position over MPRIS, so no login is needed. Playing from a phone instead falls back to the Spotify Web API (click Connect Spotify once); that runs about 1.3 s ahead of the real audio, so expect to nudge the sync.
+- **Lyrics:** line-timed lyrics from LRCLIB, cached in `cache/lyrics/`.
+- **Word timing:** `listen.py` (started by serve.py) records only Spotify's own audio stream, places each sample at the song position Spotify reports, and force-aligns the known lyric lines to it with Whisper base.en (`wordsync.py`). Results go to `cache/words/`.
+  - The first time a song plays, lines are learned a few seconds after they're sung. The rest of that song is then shifted to match the audio, and repeated lines (choruses) get word timing straight away.
+  - From the second play on, every line is timed word by word.
+  - To prep a set, play the playlist through once before the event (laptop volume can be muted). `/status` shows which songs are ready.
+- **Offline:** once a song has been played, its lyrics, word timing and album art are cached, so the show needs no internet (downloaded Spotify songs play offline too).
 
-Drag the window to the projector and press F.
+## Live changes
+
+Edits to `style.css` swap in place. Edits to `app.js` or `index.html` reload the page with the song and position carried over. An `app.js` with a syntax error is ignored, so the running screen keeps going.
 
 ## Keys
 
@@ -21,8 +30,10 @@ Drag the window to the projector and press F.
 - + / -: text size
 - C: colour theme (album colours, Neon, Sunset, Ocean, Candy, Lime)
 - F: fullscreen
-- L: log out
+- L: log out (Web API mode)
 
-Demo without Spotify: `http://127.0.0.1:8888/?demo=Queen|Bohemian Rhapsody|354&at=55` (add `&img=<cover url>` to test album colours)
+## Testing
+
+Demo without Spotify: `http://127.0.0.1:8888/?demo=Queen|Bohemian Rhapsody|354&at=55`. Add `&img=<cover url>` to test album colours, or `&id=<spotify track id>` to replay a song's learned word timing.
 
 Spotify app: "Lyrics Projector" on developer.spotify.com, redirect URI `http://127.0.0.1:8888/callback`.

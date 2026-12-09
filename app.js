@@ -43,7 +43,6 @@ function huesFromImage(url) {
   return new Promise(res => {
     if (!url) return res(null);
     const img = new Image();
-    img.crossOrigin = "anonymous";
     img.onerror = () => res(null);
     img.onload = () => {
       const N = 40, c = document.createElement("canvas");
@@ -76,7 +75,7 @@ function huesFromImage(url) {
       while (picks.length < 4) picks.push((picks[0] + [0, 45, -45, 90][picks.length] + 360) % 360);
       res(picks.map(Math.round));
     };
-    img.src = url;
+    img.src = "/__art?u=" + encodeURIComponent(url.replace("ab67616d0000b273", "ab67616d00001e02"));
   });
 }
 
@@ -127,47 +126,18 @@ async function api(path) {
   return r;
 }
 
-// ---------- lyrics (LRCLIB) ----------
+// ---------- lyrics (from serve.py: LRCLIB, cached on disk, plus learned word timings) ----------
 const lyricCache = new Map();
+const LEAD_MS = 200;      // a line with word timing becomes current this long before its first word
 
-function parseLRC(s) {
-  const out = [];
-  for (const raw of s.split(/\r?\n/)) {
-    const tags = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
-    if (!tags.length) continue;
-    const text = raw.replace(/\[[^\]]*\]/g, "").trim();
-    for (const m of tags) out.push({ t: (+m[1] * 60 + +m[2]) * 1000, text });
-  }
-  return out.sort((a, b) => a.t - b.t);
-}
-
-const cleanTitle = n => n
-  .replace(/\s*[-–]\s*(.*(remaster|version|edit|mix|live|mono|stereo|demo|acoustic).*)$/i, "")
-  .replace(/\s*[(\[](feat|with|ft)\.?[^)\]]*[)\]]/gi, "").trim();
-
-function fetchLyrics(track) {
-  if (lyricCache.has(track.id)) return lyricCache.get(track.id);
-  const p = (async () => {
-    const dur = Math.round(track.duration_ms / 1000);
-    const artist = track.artist, name = track.name;
-    try {
-      const r = await fetch("https://lrclib.net/api/get?" + new URLSearchParams({
-        artist_name: artist, track_name: name, album_name: track.album || "", duration: dur }));
-      if (r.ok) { const j = await r.json(); if (j.syncedLyrics) return parseLRC(j.syncedLyrics); }
-    } catch {}
-    for (const q of [name, cleanTitle(name)]) {
-      try {
-        const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ artist_name: artist, track_name: q }));
-        if (!r.ok) continue;
-        const hits = (await r.json()).filter(h => h.syncedLyrics && Math.abs(h.duration - dur) <= 4)
-          .sort((a, b) => Math.abs(a.duration - dur) - Math.abs(b.duration - dur));
-        if (hits.length) return parseLRC(hits[0].syncedLyrics);
-      } catch {}
-    }
-    return null;
-  })();
-  lyricCache.set(track.id, p);
-  p.then(v => { if (v === null) setTimeout(() => lyricCache.delete(track.id), 60000); });
+function fetchLyrics(t, fresh) {
+  if (fresh) lyricCache.delete(t.id);
+  if (lyricCache.has(t.id)) return lyricCache.get(t.id);
+  const p = fetch("/__lyrics?" + new URLSearchParams({ id: t.id, title: t.name, artist: t.artist,
+    album: t.album || "", dur: Math.round(t.duration_ms / 1000) }), { cache: "no-store" })
+    .then(r => r.ok ? r.json() : null).catch(() => null);
+  lyricCache.set(t.id, p);
+  p.then(d => { if (!d || !d.lines) setTimeout(() => { if (lyricCache.get(t.id) === p) lyricCache.delete(t.id); }, 30000); });
   return p;
 }
 
@@ -175,18 +145,57 @@ function fetchLyrics(track) {
 let track = null;        // {id, name, artist, album, duration_ms, image}
 let playing = false;
 let basePos = 0, baseTime = 0;
-let lines = null;        // [{t, text}]
+let lyr = null;          // what /__lyrics returned for this song: {lines, shift, rev}
+let lines = null;        // display lines: [{t, text, w?, start, intro?}]
 let els = [];
 let idx = -2;
+let refreshing = false;
 
 const position = () => basePos + (playing ? performance.now() - baseTime : 0);
 
 function setTrack(t) {
-  track = t; lines = null; idx = -2; clearLines();
+  track = t; lyr = null; lines = null; idx = -2; clearLines();
   if (!t) return;
-  fetchLyrics(t).then(l => { if (track && track.id === t.id) { lines = l; build(); } });
+  fetchLyrics(t).then(d => { if (track && track.id === t.id) applyLyrics(d); });
   huesFromImage(t.image).then(h => { if (track && track.id === t.id) { albumHues = h; applyTheme(); } });
   prefetchNext();
+}
+
+// display lines: an intro line, and the moment each line becomes current
+function derive(d) {
+  if (!d || !d.lines || !d.lines.length) return null;
+  const out = d.lines.map(l => ({ ...l }));
+  if (out[0].t > 0) out.unshift({ t: 0, text: "", intro: true });
+  let prev = -Infinity;
+  for (const l of out) {
+    // learned words: just before the first one; otherwise the lyric file's time corrected by
+    // the measured audio delay (once known)
+    l.start = l.intro ? 0 : l.w ? l.w[0][0] - LEAD_MS : l.t + (d.shift != null ? d.shift - LEAD_MS : 0);
+    if (l.start <= prev) l.start = prev + 1;
+    prev = l.start;
+  }
+  return out;
+}
+
+function applyLyrics(d) { lyr = d; lines = derive(d); build(); }
+
+// new word timings arrived for this song: update the lines in place (no rebuild, no flicker)
+async function refreshWords() {
+  if (refreshing || !track) return;
+  refreshing = true;
+  const id = track.id;
+  const d = await fetchLyrics(track, true);
+  refreshing = false;
+  if (!track || track.id !== id || !d) return;
+  const next = derive(d);
+  if (!next || !lines || next.length !== lines.length) return applyLyrics(d);
+  lyr = d;
+  next.forEach((l, i) => {
+    const changed = JSON.stringify(l.w) !== JSON.stringify(lines[i].w);
+    lines[i] = l;
+    if (changed) renderLine(els[i], l);
+  });
+  update(true);
 }
 
 async function prefetchNext() {
@@ -194,7 +203,7 @@ async function prefetchNext() {
     const r = await api("/me/player/queue");
     if (!r.ok) return;
     const n = (await r.json()).queue?.[0];
-    if (n && n.type === "track") { const t = toTrack(n); fetchLyrics(t); if (t.image) new Image().src = t.image; }
+    if (n && n.type === "track") fetchLyrics(toTrack(n));
   } catch {}
 }
 
@@ -230,8 +239,11 @@ async function poll() {
   if (loc) {
     setSource("local"); hideLogin();
     if (!loc.id) { if (track) setTrack(null); playing = false; }
-    else applyPlayback({ id: loc.id, name: loc.title, artist: loc.artist, album: loc.album,
-      duration_ms: loc.length_ms, image: loc.art }, loc.pos_ms + (Date.now() - loc.t_ms), loc.playing, 120);
+    else {
+      applyPlayback({ id: loc.id, name: loc.title, artist: loc.artist, album: loc.album,
+        duration_ms: loc.length_ms, image: loc.art }, loc.pos_ms + (Date.now() - loc.t_ms), loc.playing, 60);
+      if (lyr && loc.words_rev && loc.words_rev !== lyr.rev) refreshWords();
+    }
     return setTimeout(poll, 400);
   }
   // fallback: Spotify Web API (works for any device, e.g. a phone)
@@ -259,16 +271,31 @@ function clearLines() { $("lines").innerHTML = ""; els = []; }
 function showLogin() { $("login").classList.add("show"); $("go").onclick = login; }
 function hideLogin() { $("login").classList.remove("show"); }
 
+// a line with learned word timing gets one span per word, for the karaoke wipe
+function renderLine(el, l) {
+  el.textContent = "";
+  el.spans = null;
+  el.classList.toggle("gap", !l.text);
+  if (!l.text) { el.textContent = "♪"; return; }
+  const words = l.text.trim().split(/\s+/);
+  if (!l.w || l.w.length !== words.length) { el.textContent = l.text; return; }
+  el.spans = words.map((word, k) => {
+    if (k) el.append(" ");
+    const s = document.createElement("span");
+    s.className = "w"; s.textContent = word; s.p = -1;
+    el.append(s);
+    return s;
+  });
+}
+
 function build() {
   clearLines();
-  if (!lines || !lines.length) return;            // no lyrics: just the colours
-  if (lines[0].t > 0) lines.unshift({ t: 0, text: "" });
+  if (!lines) return;                              // no lyrics: just the colours
   const box = $("lines");
   els = lines.map(l => {
     const d = document.createElement("div");
     d.className = "line";
-    if (!l.text) { d.classList.add("gap"); d.textContent = "♪"; }
-    else d.textContent = l.text;
+    renderLine(d, l);
     box.appendChild(d);
     return d;
   });
@@ -280,16 +307,30 @@ function update(force) {
   if (!lines || !els.length) return;
   const pos = position() + offset;
   let i = 0;
-  while (i + 1 < lines.length && lines[i + 1].t <= pos) i++;
-  if (i === idx && force !== true) return;
-  idx = i;
-  els.forEach((el, k) => {
-    const d = k - idx;
-    el.classList.toggle("on", d === 0);
-    el.style.opacity = d === 0 ? 1 : d === 1 ? .4 : d === 2 ? .16 : d === -1 ? .18 : 0;
+  while (i + 1 < lines.length && lines[i + 1].start <= pos) i++;
+  if (i !== idx || force === true) {
+    idx = i;
+    els.forEach((el, k) => {
+      const d = k - idx;
+      el.classList.toggle("on", d === 0);
+      el.style.opacity = d === 0 ? 1 : d === 1 ? .4 : d === 2 ? .16 : d === -1 ? .18 : 0;
+    });
+    const el = els[idx];
+    $("lines").style.transform = `translateY(${-(el.offsetTop + el.offsetHeight / 2)}px)`;
+  }
+  paintWords(pos);
+}
+
+// fill each word of the current line from its learned start to its end
+function paintWords(pos) {
+  const l = lines[idx], el = els[idx];
+  if (!l || !el || !el.spans) return;
+  el.spans.forEach((s, k) => {
+    const [a, b] = l.w[k];
+    const dur = Math.min(Math.max(b - a, 1), 1800);
+    const p = Math.round(Math.min(Math.max((pos - a) / dur, 0), 1) * 200) / 200;
+    if (p !== s.p) { s.p = p; s.style.setProperty("--p", p); }
   });
-  const el = els[idx];
-  $("lines").style.transform = `translateY(${-(el.offsetTop + el.offsetHeight / 2)}px)`;
 }
 function tick() { update(); requestAnimationFrame(tick); }
 
@@ -308,9 +349,10 @@ function tapSync() {
   if (!lines || !lines.length) return;
   const p = position() + offset;
   let best = null;
-  for (const l of lines) if (l.text && (!best || Math.abs(l.t - p) < Math.abs(best.t - p))) best = l;
-  if (!best || Math.abs(best.t - p) > 4000) return toast("Tap right when a line starts");
-  offset += Math.round(best.t + REACTION_MS - p);
+  const sungAt = l => l.w ? l.w[0][0] : l.start;
+  for (const l of lines) if (l.text && (!best || Math.abs(sungAt(l) - p) < Math.abs(sungAt(best) - p))) best = l;
+  if (!best || Math.abs(sungAt(best) - p) > 4000) return toast("Tap right when a line starts");
+  offset += Math.round(sungAt(best) + REACTION_MS - p);
   store.set("offset", offset); update(true);
   toast(`Synced ${fmtOffset()}`);
 }
@@ -350,7 +392,7 @@ idleTimer = setTimeout(() => document.body.classList.add("idle"), 2000);
 const LIVE_KEY = "liveState";
 
 function saveState() {
-  sessionStorage.setItem(LIVE_KEY, JSON.stringify({ at: Date.now(), track, lines, playing, pos: position(), albumHues }));
+  sessionStorage.setItem(LIVE_KEY, JSON.stringify({ at: Date.now(), track, lyr, playing, pos: position(), albumHues }));
 }
 
 function restoreState() {
@@ -360,7 +402,7 @@ function restoreState() {
   track = s.track; playing = s.playing; albumHues = s.albumHues; applyTheme();
   basePos = s.pos + (s.playing ? Date.now() - s.at : 0); baseTime = performance.now();
   document.body.classList.toggle("paused", !playing);
-  if (track && s.lines) { lyricCache.set(track.id, Promise.resolve(s.lines)); lines = s.lines; build(); }
+  if (track && s.lyr) { lyricCache.set(track.id, Promise.resolve(s.lyr)); applyLyrics(s.lyr); }
   return true;
 }
 
@@ -416,7 +458,7 @@ const settle = () => requestAnimationFrame(() => requestAnimationFrame(() =>
   if (q.get("demo")) {
     if (!restored) {
       const [artist, name, secs] = q.get("demo").split("|");
-      setTrack({ id: "demo", name, artist, album: "", duration_ms: (+secs || 200) * 1000, image: q.get("img") || "" });
+      setTrack({ id: q.get("id") || "demo-" + (artist + "-" + name).replace(/\W+/g, "-"), name, artist, album: "", duration_ms: (+secs || 200) * 1000, image: q.get("img") || "" });
       playing = true; basePos = +(q.get("at") || 0) * 1000; baseTime = performance.now();
     }
     settle();
