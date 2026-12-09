@@ -38,7 +38,6 @@ function applyHues(h) {
   h.forEach((x, i) => r.setProperty(`--c${i + 1}`, `hsl(${x} 90% 52%)`));
   r.setProperty("--l1", `hsl(${h[0]} 100% 82%)`);
   r.setProperty("--l2", `hsl(${h[1]} 100% 82%)`);
-  r.setProperty("--f1", `hsl(${h[0]} 100% 62%)`);
 }
 function applyTheme() { applyHues(THEMES[theme] || albumHues || THEMES.Neon); }
 
@@ -159,9 +158,7 @@ async function loadBeatMap(id, rev) {
   } catch {}
 }
 
-const decay = dt => dt < 0 ? 0 : Math.exp(-dt / 150);
-
-// how hard the beat hits at song time t (0..1), and how loud this part of the song is (0..1)
+// the most recent beat at song time t: {t, s (strength 0..1), period}, and how loud this part is (0..1)
 function beatAt(t) {
   const m = beatMap;
   if (m && track && m.id === track.id && m.cov.some(([a, b]) => t >= a && t <= b)) {
@@ -169,15 +166,29 @@ function beatAt(t) {
     let lo = 0, hi = b.length - 1, k = -1;
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (b[mid] <= t) { k = mid; lo = mid + 1; } else hi = mid - 1; }
     const lv = m.lvl[Math.floor(t / 100)];
-    return { pulse: k < 0 ? 0 : m.s[k] / 9 * decay(t - b[k]), level: lv >= 0 ? lv / 99 : null };
+    return { t: k < 0 ? null : b[k], s: k < 0 ? 0 : m.s[k] / 9,
+      period: k > 0 ? b[k] - b[k - 1] : 500, level: lv >= 0 ? lv / 99 : null };
   }
   const v = beatLive;
   if (v && track && v.id === track.id && v.period > 200) {
     const dt = ((t - v.ref) % v.period + v.period) % v.period;
     const sure = Math.min(1, Math.max(0, (v.conf - .3) / .4));
-    return { pulse: sure * v.kick * decay(dt), level: v.level };
+    return { t: t - dt, s: sure * v.kick, period: v.period, level: v.level };
   }
-  return { pulse: 0, level: null };
+  return { t: null, s: 0, period: 500, level: null };
+}
+
+// Each beat swells in and eases out. A beat's strength is fixed when it starts, and the same
+// beat can't start twice, so grid updates between beats never make the screen flicker.
+const RISE = 90, FALL = 300;
+let beatCur = { t: -1e9, s: 0 }, beatPrev = { t: -1e9, s: 0 };
+const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const swell = (b, t) => { const dt = t - b.t; return b.s * (dt < -RISE ? 0 : dt < 0 ? smooth(1 + dt / RISE) : Math.exp(-dt / FALL)); };
+function pulseAt(t) {
+  const b = beatAt(t + RISE);                  // look ahead: the swell starts just before the beat
+  if (t < beatCur.t - 2000) beatCur = beatPrev = { t: -1e9, s: 0 };          // jumped back
+  if (b.t != null && b.t > beatCur.t + b.period * .5) { beatPrev = beatCur; beatCur = { t: b.t, s: b.s }; }
+  return { pulse: Math.max(swell(beatCur, t), swell(beatPrev, t)), level: b.level };
 }
 
 // ---------- playback state ----------
@@ -407,7 +418,8 @@ function update(force) {
   paintWords(pos);
 }
 
-// instrumental parts (intro, solos, outro, songs without lyrics): lyrics step aside for a big note
+// instrumental parts (intro, solos, outro, songs without lyrics): lyrics step aside for a big note.
+// Only for a real break (at least 3 s of it), and back 3 s before the next line.
 let inBreak = false;
 function updateBreak(pos) {
   let brk = false;
@@ -416,39 +428,42 @@ function updateBreak(pos) {
     const l = lines[idx];
     const next = l.next != null ? lines[l.next].start : track.duration_ms;
     const done = !l.text ? -Infinity : l.w ? l.w[l.w.length - 1][1] : l.start + 2500;
-    brk = pos - done > 1500 && next - pos > 3000;
+    brk = pos - done > 1500 && next - pos > (inBreak ? 3000 : 6000);
   }
   if (brk !== inBreak) { inBreak = brk; document.body.classList.toggle("brk", brk); }
 }
 
-// the background pumps on every beat and brightens with the song's energy (and in choruses)
+// the colours swell and brighten on every beat, and glow brighter with the song's energy (and in choruses)
 let level = .5, chorusAmt = 0, lastPaint = 0;
 function paintBeat(pos) {
   const now = performance.now(), dt = Math.min(100, now - lastPaint);
   lastPaint = now;
-  const b = beatOn && playing && track ? beatAt(pos + beatLead) : { pulse: 0, level: null };
+  const b = beatOn && playing && track ? pulseAt(pos + beatLead) : { pulse: 0, level: null };
   level += ((b.level ?? .5) - level) * (1 - Math.exp(-dt / 500));
   const chorus = !!(lines && lines[idx] && lines[idx].chorus && !inBreak);
   chorusAmt += ((chorus ? 1 : 0) - chorusAmt) * (1 - Math.exp(-dt / 400));
   const p = b.pulse * (.45 + .55 * level);
-  $("bg").style.transform = `scale(${(1 + .045 * p).toFixed(4)})`;
-  $("flash").style.opacity = (.85 * p).toFixed(3);
-  $("shade").style.opacity = Math.max(.5, 1 - .35 * level - .2 * chorusAmt).toFixed(3);
-  $("note").style.transform = `translate(-50%, -50%) scale(${(1 + .22 * p).toFixed(4)})`;
+  $("bg").style.transform = `scale(${(1 + .03 * p).toFixed(4)})`;
+  $("bg").style.setProperty("--pump", p.toFixed(3));
+  $("shade").style.opacity = Math.max(.35, 1 - .35 * level - .2 * chorusAmt - .3 * p).toFixed(3);
+  $("note").style.transform = `translate(-50%, -50%) scale(${(1 + .18 * p).toFixed(4)})`;
 }
 
-// fill each word of the current line from its learned start to its end
+// fill each word of the current line from its start to its end; each word lifts gently as it's sung
+const lift = dt => dt < 0 ? 0 : dt < 180 ? 1 - (1 - dt / 180) ** 3 : 1 - smooth((dt - 180) / 520);
+let liftEl = null;
 function paintWords(pos) {
   const l = lines[idx], el = els[idx];
+  if (liftEl && liftEl !== el) { liftEl.spans?.forEach(s => { s.style.transform = ""; s.y = 0; }); liftEl = null; }
   if (!l || !el || !el.spans) return;
+  liftEl = el;
   el.spans.forEach((s, k) => {
     const [a, b] = l.w[k];
     const dur = Math.min(Math.max(b - a, 1), 1800);
     const p = Math.round(Math.min(Math.max((pos - a) / dur, 0), 1) * 200) / 200;
-    if (p !== s.p) {
-      if (p > 0 && !(s.p > 0) && pos - a < 250) s.classList.add("hop");      // a little hop as it's sung
-      s.p = p; s.style.setProperty("--p", p);
-    }
+    if (p !== s.p) { s.p = p; s.style.setProperty("--p", p); }
+    const y = Math.round(lift(pos - a) * 1000) / 1000;
+    if (y !== s.y) { s.y = y; s.style.transform = y ? `translateY(${(-.06 * y).toFixed(4)}em)` : ""; }
   });
 }
 function tick() {

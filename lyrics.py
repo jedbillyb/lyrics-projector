@@ -134,6 +134,29 @@ def global_shift():
     return (read_json(os.path.join(CACHE, "sync.json")) or {}).get("shift")
 
 
+def _skipped_words(text):
+    """The first aligner (cache v1) never aligned the words after an ad-lib like "(hey),"."""
+    words = text.split()
+    for k, word in enumerate(words):
+        if "(" in word:
+            close = next((j for j in range(k, len(words)) if ")" in words[j]), None)
+            if close is not None and close < len(words) - 1 and not words[close].endswith(")"):
+                return True
+    return False
+
+
+def _tidy_v1(w, learned):
+    """v1 timing, patched until the line is heard again: a first word that swallowed the gap
+    before the line is cut to 1.5x the song's typical word length."""
+    durs = sorted(e - s for a in learned.values() for s, e in (a.get("w") or []) if e > s)
+    cap = min(700, max(350, 1.5 * durs[len(durs) // 2])) if durs else 600
+    w = [list(x) for x in w]
+    end = w[1][0] if len(w) > 1 else w[0][1]
+    if end - w[0][0] > cap:
+        w[0][0] = round(end - cap)
+    return w
+
+
 def merged(track_id, rec):
     """Lyrics for the page: lines with learned word timings (w), plus the measured lead (ms)
     to apply to lines that don't have word timings yet (null while nothing has been heard)."""
@@ -142,10 +165,21 @@ def merged(track_id, rec):
     lines = [dict(l) for l in rec["lines"]]
     wrec = read_json(words_path(track_id)) or {}
     learned = wrec.get("lines", {})
+    broken = False
     for i, l in enumerate(lines):
         a = learned.get(str(i))
         if a and a.get("text") == l["text"] and a.get("w"):
-            l["w"] = a["w"]
+            if a.get("v", 1) >= 2:
+                l["w"] = a["w"]
+            elif not broken and not _skipped_words(l["text"]):   # (the line after one is off too)
+                l["w"] = _tidy_v1(a["w"], learned)
+            broken = a.get("v", 1) < 2 and _skipped_words(l["text"])
+        else:
+            broken = False
+    for i, l in enumerate(lines[:-1]):                  # a word that runs into the next line: misheard
+        nxt = lines[i + 1].get("w")
+        if "w" in l and nxt and l["w"][-1][0] > nxt[0][0]:
+            del l["w"]
     # a repeated line (chorus) is usually sung the same way: reuse the timing of one we've heard
     heard = {}
     for l in lines:

@@ -4,32 +4,44 @@
 @property --c4 { syntax: "<color>"; inherits: true; initial-value: #ff2b6a; }
 @property --l1 { syntax: "<color>"; inherits: true; initial-value: #ffb3f1; }
 @property --l2 { syntax: "<color>"; inherits: true; initial-value: #b3f1ff; }
-@property --f1 { syntax: "<color>"; inherits: true; initial-value: #ff3ddc; }
-:root { --size: 1; transition: --c1 2.5s, --c2 2.5s, --c3 2.5s, --c4 2.5s, --l1 2.5s, --l2 2.5s, --f1 2.5s; }
+:root { --size: 1; transition: --c1 2.5s, --c2 2.5s, --c3 2.5s, --c4 2.5s, --l1 2.5s, --l2 2.5s; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
   font-family: "Inter", "Helvetica Neue", Arial, system-ui, sans-serif; }
 body.idle { cursor: none; }
 
 /* ---- moving colour background ---- */
-#bg { position: fixed; inset: -20vmax; filter: blur(9vmax) saturate(1.3);
+@property --pump { syntax: "<number>"; inherits: false; initial-value: 0; }
+#bg { position: fixed; inset: -20vmax;
+  filter: blur(6.5vmax) saturate(calc(1.3 + .3 * var(--pump))) brightness(calc(1 + .28 * var(--pump)));
   background: linear-gradient(135deg, var(--c3), var(--c4) 50%, var(--c2)); }
-.blob { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: .8; }
-.b1 { background: var(--c1); left: 0;   top: 0;   animation: d1 23s ease-in-out infinite alternate; }
-.b2 { background: var(--c2); right: 0;  top: 10%; animation: d2 29s ease-in-out infinite alternate; }
-.b3 { background: var(--c3); left: 20%; bottom: 0; animation: d3 19s ease-in-out infinite alternate; }
-.b4 { background: var(--c4); right: 10%; bottom: 5%; width: 50vmax; height: 50vmax; animation: d4 26s ease-in-out infinite alternate; }
-@keyframes d1 { to { transform: translate(40vmax, 25vmax) scale(1.2); } }
-@keyframes d2 { to { transform: translate(-45vmax, 30vmax) scale(.85); } }
-@keyframes d3 { to { transform: translate(30vmax, -35vmax) scale(1.15); } }
-@keyframes d4 { to { transform: translate(-30vmax, -30vmax) scale(1.3); } }
+/* lava lamp: blobs of colour rise, drift and sink on their own loops, wobbling as they go */
+.blob { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; opacity: .85;
+  animation: var(--path) var(--t) ease-in-out infinite, wobble calc(var(--t) * .45) ease-in-out infinite; }
+.b1 { background: var(--c1); left: 18%; top: 62%; --path: lava1; --t: 21s; }
+.b2 { background: var(--c2); left: 58%; top: 55%; --path: lava2; --t: 26s; width: 40vmax; height: 40vmax; }
+.b3 { background: var(--c3); left: 36%; top: 8%;  --path: lava3; --t: 18s; width: 52vmax; height: 52vmax; }
+.b4 { background: var(--c4); left: 72%; top: 10%; --path: lava4; --t: 24s; width: 36vmax; height: 36vmax; }
+.b5 { background: var(--c1); left: 2%;  top: 20%; --path: lava2; --t: 29s; width: 32vmax; height: 32vmax; animation-direction: reverse; }
+.b6 { background: var(--c2); left: 45%; top: 70%; --path: lava4; --t: 19s; width: 30vmax; height: 30vmax; animation-direction: reverse; }
+@keyframes lava1 { 0%, 100% { transform: translate(0, 0) scale(1); } 30% { transform: translate(14vmax, -38vmax) scale(1.15); }
+  55% { transform: translate(2vmax, -62vmax) scale(.9); } 80% { transform: translate(-12vmax, -24vmax) scale(1.08); } }
+@keyframes lava2 { 0%, 100% { transform: translate(0, 0) scale(1); } 25% { transform: translate(-18vmax, -30vmax) scale(.88); }
+  50% { transform: translate(-4vmax, -55vmax) scale(1.2); } 75% { transform: translate(10vmax, -20vmax) scale(.95); } }
+@keyframes lava3 { 0%, 100% { transform: translate(0, 0) scale(1); } 30% { transform: translate(-16vmax, 34vmax) scale(.9); }
+  60% { transform: translate(6vmax, 58vmax) scale(1.12); } 85% { transform: translate(14vmax, 20vmax) scale(.96); } }
+@keyframes lava4 { 0%, 100% { transform: translate(0, 0) scale(1); } 35% { transform: translate(-20vmax, 40vmax) scale(1.2); }
+  65% { transform: translate(-36vmax, 18vmax) scale(.85); } 85% { transform: translate(-10vmax, -6vmax) scale(1.05); } }
+@keyframes wobble { 0%, 100% { border-radius: 50%; }
+  33% { border-radius: 62% 38% 55% 45% / 45% 60% 40% 55%; }
+  66% { border-radius: 40% 60% 42% 58% / 60% 42% 58% 40%; } }
 #shade { position: fixed; inset: 0;
   background: radial-gradient(ellipse at center, rgba(0,0,0,.12) 0%, rgba(0,0,0,.22) 70%, rgba(0,0,0,.35) 100%); }
 
 /* ---- lyrics ---- */
 #stage { position: fixed; inset: 0; }
 #lines { position: absolute; left: 0; right: 0; top: 50%;
-  transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .6s; will-change: transform; }
+  transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .4s .35s; will-change: transform; }
 body.paused #lines { opacity: .35; }
 .line { width: 90vw; margin: 0 auto; text-align: center; font-weight: 900;
   font-size: calc(5.4vw * var(--size)); line-height: 1.15; padding: calc(1.6vw * var(--size)) 0;
@@ -62,22 +74,20 @@ html.instant .line { animation: none !important; }
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 .line.on:has(.w) { text-shadow: none; filter: drop-shadow(0 .04em .12em rgba(0,0,0,.35)); }
 
-/* ---- beat: the background pumps on each beat (scale + edge flash, set per frame by app.js) ---- */
-#bg { will-change: transform; }
+/* ---- beat: the colours swell and brighten on each beat (--pump and scale set per frame by app.js) ---- */
+#bg { will-change: transform, filter; }
 #shade { will-change: opacity; }
-#flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; will-change: opacity;
-  background: radial-gradient(ellipse at center, transparent 40%, var(--f1) 108%); }
 
-/* ---- sing-along: words hop as they're sung, choruses come up bigger ---- */
+/* ---- sing-along: words lift as they're sung (set per frame), choruses come up bigger ---- */
 .line .w { display: inline-block; }
-.line.on .w.hop { animation: hop .34s cubic-bezier(.25,.8,.35,1); }
-@keyframes hop { 30% { transform: translateY(-.08em); } }
+.line.on .w { will-change: transform; }
 .line.chorus.on { font-size: calc(6.1vw * var(--size)); }
 
-/* ---- instrumental parts: lyrics step aside for a big note that pumps with the beat ---- */
+/* ---- instrumental parts: lyrics step aside for a big note that pumps with the beat.
+   They take turns: one fades out before the other fades in, so they never overlap ---- */
 #note { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   font-size: calc(15vw * var(--size)); font-weight: 900; line-height: 1; opacity: 0;
-  text-shadow: 0 .03em .15em rgba(0,0,0,.35); transition: opacity .6s; will-change: transform; pointer-events: none; }
-body.brk #lines { opacity: 0; }
-body.brk #note { opacity: .95; }
+  text-shadow: 0 .03em .15em rgba(0,0,0,.35); transition: opacity .3s; will-change: transform; pointer-events: none; }
+body.brk #lines { opacity: 0; transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .3s; }
+body.brk #note { opacity: .95; transition: opacity .5s .3s; }
 body.paused.brk #note { opacity: .35; }

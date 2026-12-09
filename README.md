@@ -1,6 +1,6 @@
 # Lyrics Projector
 
-Fullscreen synced lyrics for whatever Spotify is playing, over a moving colour background that pumps with the beat. Only the lyrics show on screen. Lines light up word by word, timed from the actual audio.
+Fullscreen synced lyrics for whatever Spotify is playing, over a lava-lamp colour background that swells with the beat. Only the lyrics show on screen. Lines light up word by word, timed from the actual audio.
 
 ## Run
 
@@ -15,6 +15,7 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 - **Lyrics:** line-timed lyrics from LRCLIB, cached in `cache/lyrics/`.
 - **Word timing:** `listen.py` (started by serve.py) records only Spotify's own audio stream, places each sample at the song position Spotify reports, and force-aligns the known lyric lines to it with Whisper base.en (`wordsync.py`). Results go to `cache/words/`.
   - The first time a song plays, lines are learned a few seconds after they're sung. Until then a line fills with an estimate (its words spread at the song's own singing speed, measured from lines already heard), typically about 0.25 s off. Repeated lines (choruses) reuse real timing straight away.
+  - Each alignment window also takes in the lines either side, so a line's first word can't swallow the gap before it and its last word can't grab the next line's audio. Ad-libs like "(hey)," are skipped without losing the words after them. Songs learned by the older aligner are learned again the next time they play (their old timing is patched until then).
   - From the second play on, every line uses real timing (about 0.1 s consistency).
   - To prep a set, play the playlist through once before the event. It records Spotify's own stream, so turning the laptop's volume down should be fine, but keep Spotify's own volume slider up. `/status` shows which songs are ready (if the percentages climb, it's working).
 - **Beat:** `listen.py` also tracks the beat in the same stream (`beats.py`).
@@ -24,9 +25,9 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 
 ## Look
 
-- Background pumps on every beat (scale and an edge flash), harder in loud parts; it brightens with the song's energy and in choruses.
-- Words hop as they're sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
-- Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. They come back 3 s before the next line.
+- Background: blobs of colour rise, drift and sink like a lava lamp. On every beat the colours swell in and brighten, then ease out (harder in loud parts); a beat can't fire twice, so there's no flicker. It also brightens with the song's energy and in choruses.
+- Each word lifts gently as it's sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
+- Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. Only for breaks of 3 s or more; they come back 3 s before the next line, and the two never show at once.
 
 ## Live changes
 

@@ -36,6 +36,7 @@ UNSURE_TAIL = 1.2     # extra tail while we don't know Spotify's lead yet
 MAX_WIN = 14.0        # s of lines per alignment window (Whisper's limit is 30)
 MAX_GAP = 8.0         # s; a longer gap between lines starts a new group
 BLOCK = 160           # coverage bookkeeping granularity (10 ms)
+ALIGN_V = 2           # lines learned by an older aligner are learned again the next time they play
 SYNC = os.path.join(lyrics.CACHE, "sync.json")
 BEATS_DIR = os.path.join(lyrics.CACHE, "beats")
 BEAT_UDP = ("127.0.0.1", 8890)  # serve.py hands the live beat grid to the page
@@ -132,7 +133,7 @@ def split_words(text):
         if w.startswith("("):
             inside = True
         flags.append(inside)
-        if w.endswith(")"):
+        if ")" in w:                     # "(hey)," closes too
             inside = False
     if all(flags):
         flags = [False] * len(words)
@@ -313,7 +314,8 @@ class Listener:
             done = lyrics.read_json(lyrics.words_path(tr.id)) or {}
             learned = done.get("lines", {})
             for k, (idxs, _) in enumerate(tr.groups):             # already learned on an earlier play
-                if all(learned.get(str(i), {}).get("text") == tr.lines[i]["text"] for i in idxs):
+                if all(learned.get(str(i), {}).get("text") == tr.lines[i]["text"]
+                       and learned[str(i)].get("v", 1) >= ALIGN_V for i in idxs):
                     tr.started.add(k)
             tr.deltas = [(a["w"][0][0] - a["t"]) / 1000 for a in learned.values() if a.get("w")]
             log(f"{len(tr.lines)} lines, {len(tr.groups)} groups, {len(tr.started)} already learned")
@@ -326,6 +328,15 @@ class Listener:
             a = tr.lines[first]["t"] / 1000 + d - LEAD_PAD
             last = idxs[-1]
             b = min(tr.next_t(last) + TAIL_PAD, tr.lines[last]["t"] / 1000 + MAX_GAP) + d
+            # the line after the group goes in too, so the window's last word can't grab its audio
+            tail = last + 1 if last + 1 < len(tr.lines) and tr.lines[last + 1]["text"].strip() \
+                and tr.lines[last + 1]["t"] - tr.lines[last]["t"] <= MAX_GAP * 1000 else None
+            if tail is not None:
+                bt = min(tr.next_t(tail) + TAIL_PAD, tr.lines[tail]["t"] / 1000 + MAX_GAP) + d
+                if bt + (UNSURE_TAIL if lead is None else 0) - a <= 29.5:
+                    b = bt
+                else:
+                    tail = None
             if lead is None:
                 b += UNSURE_TAIL
             b = min(b, a + 29.5)
@@ -335,8 +346,8 @@ class Listener:
             if tr.coverage(a, b) < 0.97:     # joined late or skipped: learn it next time it plays
                 continue
             i0, i1 = max(0, int(a * SR)), int(b * SR)
-            use = ([ctx] if ctx is not None else []) + idxs
-            self.jobs.put((tr, a, tr.audio[i0:i1].copy(), use, ctx is not None, lead))
+            use = ([ctx] if ctx is not None else []) + idxs + ([tail] if tail is not None else [])
+            self.jobs.put((tr, a, tr.audio[i0:i1].copy(), use, ctx is not None, tail is not None, lead))
 
     # -- aligning --
     def _worker(self):
@@ -347,18 +358,23 @@ class Listener:
             except Exception as e:
                 log("align failed:", repr(e))
 
-    def align(self, tr, a, audio, use, has_ctx, lead):
+    def align(self, tr, a, audio, use, has_ctx, has_tail, lead):
         t0 = time.time()
         lines = [tr.lines[i] for i in use]
         parts = [split_words(l["text"]) for l in lines]
         texts = [" ".join(w for w, ad in zip(words, flags) if not ad) for words, flags in parts]
         res = self.aligner.align(audio, texts)
+        # the gap before a line gets stretched onto its first word: like Whisper's own word
+        # timestamps, cap a line's first word (here 1.5x the typical word length)
+        durs = [e - s for line in res for s, e, _ in line if e > s]
+        max_first = min(0.7, max(0.35, 1.5 * median(durs))) if durs else 0.6
         out = {}
         for n, (i, l, (words, flags), main) in enumerate(zip(use, lines, parts, res)):
-            if (has_ctx and n == 0) or not main:
-                continue                                          # context line: only there to soak up lead-in
+            if (has_ctx and n == 0) or (has_tail and n == len(use) - 1) or not main:
+                continue                                          # context lines: only there to soak up audio
             lrc = l["t"] / 1000
             s0, e0, _ = main[0]
+            s0 = max(s0, e0 - max_first)
             if n == 0:
                 # first line with nothing before it: lead-in music gets stretched onto the first
                 # word, so trust where it ends and give it a plausible length
@@ -382,7 +398,7 @@ class Listener:
                 prev_end = e
             out[str(i)] = {"text": l["text"], "t": l["t"],
                            "w": [[round(s * 1000), round(e * 1000)] for s, e in times],
-                           "p": round(float(np.mean([m[2] for m in main])), 3)}
+                           "p": round(float(np.mean([m[2] for m in main])), 3), "v": ALIGN_V}
             tr.deltas.append(first - lrc)
         if out:
             path = lyrics.words_path(tr.id)
@@ -394,7 +410,8 @@ class Listener:
                 lyrics.write_json(SYNC, {"songs": self.song_shifts,
                                          "shift": median(list(self.song_shifts.values()))})
             lyrics.write_json(path, rec)
-        log(f"aligned lines {use[0]}-{use[-1]}{' (+context)' if has_ctx else ''}: kept {len(out)}/{len(use) - has_ctx}"
+        log(f"aligned lines {use[0]}-{use[-1]}{' (+context)' if has_ctx or has_tail else ''}: "
+            f"kept {len(out)}/{len(use) - has_ctx - has_tail}"
             f" in {time.time() - t0:.2f}s, lead {self.lead(tr) if self.lead(tr) is not None else '?'}")
 
 
