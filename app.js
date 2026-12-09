@@ -494,6 +494,7 @@ function tick() {
   paintYmca(pos);
   paintBeat(pos);
   paintParty(pos);
+  paintSparkles();
   requestAnimationFrame(tick);
 }
 
@@ -594,6 +595,38 @@ function bigBurst() {                              // canvas-confetti's "realist
   f(.35, { spread: 100, decay: .91, scalar: .9 }); f(.1, { spread: 120, startVelocity: 25, decay: .92, scalar: 1.3 });
   f(.1, { spread: 120, startVelocity: 45 });
 }
+// mirror ball: soft specks of light sweep slowly across the background and twinkle,
+// faint in verses and bright in choruses
+const SPOT = (() => {                              // one speck, drawn once, stamped many times
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(.25, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = "rgba(255,255,255,.7)"; x.fillRect(30, 4, 4, 56); x.fillRect(4, 30, 56, 4);
+  return c;
+})();
+const specks = Array.from({ length: 38 }, () => ({ u: Math.random(), y: Math.random(), z: .5 + Math.random(), ph: Math.random() * 6.3 }));
+let lastSpark = 0;
+function paintSparkles() {
+  const now = performance.now(), dt = Math.min(.05, (now - lastSpark) / 1000);
+  lastSpark = now;
+  const c = $("fxb"), W = innerWidth, H = innerHeight, s = H / 720;
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const x = c.getContext("2d");
+  x.clearRect(0, 0, W, H);
+  x.globalCompositeOperation = "lighter";
+  const glow = (.18 + .62 * chorusAmt) * (playing && track ? 1 : .4);
+  for (const p of specks) {
+    p.u = (p.u + dt * .018 * p.z) % 1.1; p.ph += dt * (1.5 + p.z);
+    const a = glow * (.35 + .65 * Math.abs(Math.sin(p.ph)));
+    if (a < .02) continue;
+    const r = (7 + 9 * p.z) * s * (1 + .5 * Math.abs(Math.sin(p.ph * .5)));
+    x.globalAlpha = Math.min(1, a);
+    x.drawImage(SPOT, (p.u - .05) * W - r, p.y * H - r, r * 2, r * 2);
+  }
+  x.globalAlpha = 1;
+}
+
 let chorusBlock = -1, rainUntil = 0, lastRain = 0;
 function celebrate(l) {                            // a chorus starts
   const g = beatAt(l.start), per = g.period >= 330 && g.period <= 650 ? g.period : 470;
