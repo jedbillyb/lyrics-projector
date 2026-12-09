@@ -578,19 +578,19 @@ const shoot = window.confetti ? confetti.create($("confetti"), { resize: true, u
 let fw = null;
 function fireworks() {
   if (!fw && window.Fireworks) fw = new Fireworks.Fireworks($("fw"), {
-    intensity: .01, explosion: 8, particles: 120, opacity: .4,
+    intensity: .01, explosion: 10, particles: 180, opacity: .5,
     rocketsPoint: { min: 15, max: 85 }, boundaries: { x: 50, y: 50, width: innerWidth, height: innerHeight * .55 },
-    lineWidth: { explosion: { min: 2, max: 5 }, trace: { min: 1, max: 3 } }, brightness: { min: 65, max: 90 },
+    lineWidth: { explosion: { min: 3, max: 6 }, trace: { min: 2, max: 4 } }, brightness: { min: 70, max: 95 },
     decay: { min: .01, max: .018 }, sound: { enabled: false } });
   return fw;
 }
-function burst(n = 80) {
-  const o = { particleCount: n, spread: 60, startVelocity: 62, ticks: 260, colors: CONF, scalar: 1.15 };
+function burst(n = 160) {
+  const o = { particleCount: n, spread: 70, startVelocity: 70, ticks: 300, colors: CONF, scalar: 1.5 };
   shoot({ ...o, angle: 60, origin: { x: 0, y: 1 } });
   shoot({ ...o, angle: 120, origin: { x: 1, y: 1 } });
 }
 function bigBurst() {                              // canvas-confetti's "realistic" preset
-  const f = (r, o) => shoot({ origin: { y: .7 }, colors: CONF, scalar: 1.15, ...o, particleCount: Math.floor(220 * r) });
+  const f = (r, o) => shoot({ origin: { y: .7 }, colors: CONF, scalar: 1.5, ...o, particleCount: Math.floor(600 * r) });
   f(.25, { spread: 26, startVelocity: 55 }); f(.2, { spread: 60 });
   f(.35, { spread: 100, decay: .91, scalar: .9 }); f(.1, { spread: 120, startVelocity: 25, decay: .92, scalar: 1.3 });
   f(.1, { spread: 120, startVelocity: 45 });
@@ -633,9 +633,9 @@ function celebrate(l) {                            // a chorus starts
   const f = fireworks();
   if (f) {
     f.updateOptions({ hue: { min: curHues[0] - 25, max: curHues[0] + 25 } });
-    [0, 1, 2].forEach(i => setTimeout(() => { f.updateOptions({ hue: { min: curHues[i] - 20, max: curHues[i] + 20 } }); f.launch(1); }, i * per));
+    [0, 1, 2, 3].forEach(i => setTimeout(() => { f.updateOptions({ hue: { min: curHues[i] - 20, max: curHues[i] + 20 } }); f.launch(2); }, i * per));
   }
-  if (!ymcaSong) burst(40);
+  if (!ymcaSong) burst(110);
 }
 function paintParty(pos) {
   const now = performance.now();
@@ -650,7 +650,7 @@ function paintParty(pos) {
   }
   if (now < rainUntil && now - lastRain > 50) {
     lastRain = now;
-    const o = { particleCount: 4, spread: 55, startVelocity: 58, colors: CONF, scalar: 1.1 };
+    const o = { particleCount: 9, spread: 60, startVelocity: 64, colors: CONF, scalar: 1.5 };
     shoot({ ...o, angle: 60, origin: { x: 0, y: .75 } });
     shoot({ ...o, angle: 120, origin: { x: 1, y: .75 } });
   }
