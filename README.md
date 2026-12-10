@@ -1,6 +1,22 @@
 # Lyrics Projector
 
-Fullscreen synced lyrics for whatever Spotify is playing, over a lava-lamp colour background that swells with the beat. Only the lyrics show on screen. Lines light up word by word, timed from the actual audio.
+Karaoke-style lyrics for whatever Spotify is playing, made for putting on a projector or TV at a party. Only the lyrics show on screen, over a lava-lamp colour background that pulses with the beat. Each word lights up as it's sung, timed from the actual audio rather than guessed: the app listens to Spotify's own output and lines the lyrics up with it using Whisper. Built for a school disco; runs on Linux with the Spotify desktop app.
+
+![Lyrics filling word by word](docs/lyrics.jpg)
+
+| Chorus: fireworks and confetti | YMCA: giant letters on each sung letter |
+|---|---|
+| ![Chorus with fireworks and confetti](docs/chorus.jpg) | ![Giant Y M C A letters with fireworks](docs/ymca.jpg) |
+
+## Features
+
+- Word-by-word timing learned from the real audio the first time a song plays, then reused offline
+- Background colours from the album art, swelling on every beat (live beat tracking, saved beat maps)
+- Fireworks and confetti as each chorus starts, sparkles that brighten in choruses
+- A special YMCA mode: giant letters slam in on each sung letter, with a confetti finale
+- Swear words show as stars (`****`)
+- Open it on several screens (laptop and TV): effect and sync keys pressed on one happen on all of them
+- Instrumental breaks hand over to a big note that pumps with the beat
 
 ## Run
 
@@ -28,6 +44,7 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 - Background: blobs of colour rise, drift and sink like a lava lamp. On every beat the colours swell in and brighten, then ease out (harder in loud parts); a beat can't fire twice, so there's no flicker. It also brightens with the song's energy and in choruses.
 - Each word lifts gently as it's sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
 - Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. Only for breaks of 3 s or more; they come back 3 s before the next line, and the two never show at once.
+- Swear words are shown as stars, whole word (`****`), including hyphenated or cut-off spellings ("motherf-", "fu-fu-fuck"). Timing is unaffected.
 - Mirror-ball sparkles drift slowly across the background, faint in verses and bright in choruses.
 - Each chorus opens with eight fireworks, two per beat for four beats, and a little confetti from the bottom corners (fireworks-js and canvas-confetti, saved in `vendor/` so the show works offline; MIT and ISC licences).
 - YMCA (any song titled YMCA): colours sweep slowly from cyan and blue through purple and pink to red and orange and back, always close neighbours, so they never blend to green or brown. Each time "Y.M.C.A." is sung, the lyrics zoom and blur away and giant Y, M, C, A letters slam in, each the moment it's sung: the listener aligns spelled-out words letter by letter (`sub` in `cache/words/`), and lines not heard that way yet copy the ones that were (Y held, then M-C-A quick). Letters start 200 ms early so each slam lands on the word (`,` / `.` nudge it). Each letter sets off fireworks that burst as it lands, every "A" fires confetti cannons from the bottom corners, and the song's last "Y.M.C.A." sets off a big burst, then cannons keep firing until 8 s after the end.
@@ -38,6 +55,10 @@ Edits to `style.css` swap in place. Edits to `app.js` or `index.html` reload the
 
 ## Keys
 
+Every page open on this server is linked: effect keys and sync settings (everything below except text size, fullscreen and log out) apply on all of them at once, so you can drive the TV from the laptop's window.
+
+- 1: confetti, 2: fireworks, 3: big confetti burst
+- Y: run one Y.M.C.A. over the current song to test the letters; Shift+Y also runs the finale. Afterwards it shows the frame rate (55 to 60 fps is good)
 - Shift+Space: tap the moment a line starts being sung to snap the sync (plain Space does nothing, so a stray press can't knock it out)
 - Left / Right: nudge sync 0.1s (Shift: 0.5s), 0 resets
 - + / -: text size

@@ -387,6 +387,11 @@ function clearLines() { $("lines").innerHTML = ""; els = []; }
 function showLogin() { $("login").classList.add("show"); $("go").onclick = login; }
 function hideLogin() { $("login").classList.remove("show"); }
 
+// school disco: swear words become stars ("****")
+const SWEAR = /^(?:\w*f+u*c+k+\w*|m[ou]th[ae]r?f\w*|\w*sh[i1]t+\w*|bitch\w*|cunts?|dick(?:s|head\w*)?|cock(?:s|sucker\w*)?|puss(?:y|ies)|ass(?:es|hole\w*)?|(?:bad|dumb|jack|smart)ass\w*|nigg\w*|whores?|sluts?|bastards?|(?:god)?damn\w*|hoes?|twats?|wankers?|pricks?|piss\w*|porn\w*)$/i;
+// whole tokens, so "motherf-", "fu-fu-fuck" and "F*CK" are caught too
+const clean = s => s.replace(/[A-Za-z'’*]+(?:-+[A-Za-z'’*]*)*/g, w => SWEAR.test(w.replace(/['’*-]/g, "")) ? w.replace(/[A-Za-z]/g, "*") : w);
+
 // a line with learned word timing gets one span per word, for the karaoke wipe
 function renderLine(el, l) {
   el.textContent = "";
@@ -395,11 +400,11 @@ function renderLine(el, l) {
   el.classList.toggle("chorus", !!l.chorus);
   if (!l.text) { el.textContent = "♪"; return; }
   const words = l.text.trim().split(/\s+/);
-  if (!l.w || l.w.length !== words.length) { el.textContent = l.text; return; }
+  if (!l.w || l.w.length !== words.length) { el.textContent = clean(l.text); return; }
   el.spans = words.map((word, k) => {
     if (k) el.append(" ");
     const s = document.createElement("span");
-    s.className = "w"; s.textContent = word; s.p = -1;
+    s.className = "w"; s.textContent = clean(word); s.p = -1;
     el.append(s);
     return s;
   });
@@ -495,6 +500,7 @@ function tick() {
   paintBeat(pos);
   paintParty(pos);
   paintSparkles();
+  logFps();
   requestAnimationFrame(tick);
 }
 
@@ -513,7 +519,10 @@ function setYmcaSong(t) {
   const on = !!t && /^y\W*m\W*c\W*a\b/i.test((t.name || "").trim());
   document.body.classList.toggle("ymca-song", on);
   if (on !== ymcaSong) { ymcaSong = on; applyTheme(); }
-  if (on && !ymcaEls.length) {
+  if (on) makeYmcaEls();
+}
+function makeYmcaEls() {
+  if (!ymcaEls.length) {
     ymcaEls = [..."YMCA"].map((ch, i) => {
       const d = document.createElement("div");
       d.className = "yl";
@@ -523,6 +532,30 @@ function setYmcaSong(t) {
       return d;
     });
   }
+}
+
+// Test without playing YMCA: "y" runs one Y.M.C.A. over the current song (Y held, then M-C-A on
+// the beat, like the real thing); Shift+Y runs the finale. Afterwards it shows the frame rate.
+let ymcaTest = null, fpsLog = null;
+function testYmca(finale) {
+  makeYmcaEls();
+  const now = performance.now(), g = beatAt(position() + offset);
+  const per = g.period >= 330 && g.period <= 650 ? g.period : 470;
+  const ts = [.7, 3, 3.67, 4.33].map(n => now + 600 + n * per);
+  ymcaTest = { ts, end: ts[3] + 450, finale, id: now };
+  fpsLog = { until: ymcaTest.end + (finale ? 8000 : 1500), d: [], last: now };
+  toast(finale ? "Testing YMCA finale" : "Testing Y.M.C.A.");
+}
+function logFps() {
+  if (!fpsLog) return;
+  const now = performance.now();
+  fpsLog.d.push(now - fpsLog.last); fpsLog.last = now;
+  if (now < fpsLog.until) return;
+  const d = fpsLog.d.slice(1), avg = 1000 * d.length / d.reduce((a, b) => a + b, 0);
+  const slow = d.filter(x => x > 25).length, worst = Math.max(...d);
+  toast(`${Math.round(avg)} fps, ${slow} slow frames, worst ${Math.round(worst)} ms`);
+  setTimeout(() => toast(`${Math.round(avg)} fps, ${slow} slow frames, worst ${Math.round(worst)} ms`), 1400);
+  fpsLog = null;
 }
 
 // Each letter as it's sung: the listener times Y, M, C and A one by one from the audio (lines not
@@ -557,6 +590,12 @@ function paintYmca(pos) {
       if (pos >= y.ts[0] - letterLead - 300 && pos < y.end) { cur = { ...y, k }; break; }
     }
   }
+  const songPos = pos;
+  if (ymcaTest) {                                 // a test runs on its own clock, whatever's playing
+    pos = performance.now();
+    if (pos < ymcaTest.end) cur = { ...ymcaTest, k: "test" + ymcaTest.id };
+    else { if (ymcaTest.finale) rainUntil = pos + 8000, bigBurst(); ymcaTest = null; }
+  }
   if (cur && cur.k !== ymcaKey) { ymcaKey = cur.k; ymcaEls.forEach(e => { e.classList.remove("hit"); e.fw = false; }); }
   if (!!cur !== ymcaOn) { ymcaOn = !!cur; document.body.classList.toggle("ymca-on", ymcaOn); }
   if (!cur) return;
@@ -568,7 +607,7 @@ function paintYmca(pos) {
     const at = cur.ts[i] - letterLead;
     if (pos >= at && !e.classList.contains("hit")) {
       e.classList.add("hit");
-      if (pos - at < 300) { slamT = at + 160; if (i === 3) burst(); }   // the slam lands 160 ms in
+      if (pos - at < 300) { slamT = at + 160 - pos + songPos; if (i === 3) burst(); }   // the slam lands 160 ms in
     }
   });
 }
@@ -635,13 +674,15 @@ let chorusBlock = -1, rainUntil = 0, lastRain = 0;
 // fireworks-js moves a rocket one step per frame (60 a second), speeding up by `acceleration` each
 // step. Give a new rocket the starting speed that gets it to its burst point in `ms`.
 const FLIGHT = 500;
+// fireworks-js throws (every frame, freezing every rocket) on a hue outside 0-360, so keep the range inside it
+const hueRange = (h, d) => { h = ((h % 360) + 360) % 360; return { min: Math.max(0, h - d), max: Math.min(360, h + d) }; };
 function launch(n, ms) {
   const f = fireworks();
   if (!f) return;
   const frames = Math.max(8, Math.round(ms / (1000 / 60)));
   for (let i = 0; i < n; i++) {
     const h = curHues[Math.random() * curHues.length | 0];
-    f.updateOptions({ hue: { min: h - 20, max: h + 20 } }); f.launch(1);
+    f.updateOptions({ hue: hueRange(h, 20) }); f.launch(1);
     const r = f.traces[f.traces.length - 1];
     if (r && r.acceleration > 1) { const a = r.acceleration; r.speed = r.totalDistance * (a - 1) / (a * (a ** frames - 1)); }
   }
@@ -650,8 +691,8 @@ function celebrate(l) {                            // a chorus starts
   const g = beatAt(l.start), per = g.period >= 330 && g.period <= 650 ? g.period : 470;
   const f = fireworks();
   if (f) {
-    f.updateOptions({ hue: { min: curHues[0] - 25, max: curHues[0] + 25 } });
-    [0, 1, 2, 3].forEach(i => setTimeout(() => { f.updateOptions({ hue: { min: curHues[i] - 20, max: curHues[i] + 20 } }); f.launch(2); }, i * per));
+    f.updateOptions({ hue: hueRange(curHues[0], 25) });
+    [0, 1, 2, 3].forEach(i => setTimeout(() => { f.updateOptions({ hue: hueRange(curHues[i], 20) }); f.launch(2); }, i * per));
   }
   if (!ymcaSong) burst(110);
 }
@@ -697,7 +738,55 @@ function tapSync() {
   toast(`Synced ${fmtOffset()}`);
 }
 
+// ---------- shared between every open page (laptop and TV) ----------
+const PAGE_ID = Math.random().toString(36).slice(2);
+const ACTION_KEYS = new Set(["y", "Y", "1", "2", "3"]);
+let cmdSeq = -1;
+const share = msg => fetch("/__cmd", { method: "POST", body: JSON.stringify({ from: PAGE_ID, ...msg }) }).catch(() => {});
+const settingsNow = () => ({ offset, letterLead, beatLead, beatOn, theme });
+function applySettings(st) {
+  if (!st) return;
+  if (typeof st.offset === "number" && st.offset !== offset) { offset = st.offset; store.set("offset", offset); update(true); }
+  if (typeof st.letterLead === "number") { letterLead = st.letterLead; store.set("letterLead", letterLead); }
+  if (typeof st.beatLead === "number") { beatLead = st.beatLead; store.set("beatLead", beatLead); }
+  if (typeof st.beatOn === "boolean") { beatOn = st.beatOn; store.set("beatOn", beatOn); }
+  if (typeof st.theme === "string" && st.theme !== theme && themeNames.includes(st.theme)) { theme = st.theme; store.set("theme", theme); applyTheme(); }
+}
+async function pollCmds() {
+  try {
+    const j = await (await fetch("/__cmd?since=" + Math.max(cmdSeq, 0), { cache: "no-store" })).json();
+    if (cmdSeq < 0) applySettings(j.settings);      // just opened: take the current shared settings
+    else for (const c of j.cmds) if (c.from !== PAGE_ID) {
+      if (c.settings) applySettings(c.settings);
+      if (c.key) doAction(c.key, c.at);
+    }
+    cmdSeq = j.seq;
+  } catch {}
+  setTimeout(pollCmds, 100);
+}
+pollCmds();
+// effects you can fire by hand: 1 confetti, 2 fireworks, 3 big confetti; y / Shift+Y test YMCA
+function doAction(key, at) {
+  const wait = Math.max(0, (at || Date.now()) - Date.now());   // same machine, same clock: fire together
+  setTimeout(() => {
+    if (key === "1") burst();
+    else if (key === "2") { const per = 470; [0, 1, 2, 3].forEach(i => setTimeout(() => launch(2, FLIGHT), i * per)); }
+    else if (key === "3") bigBurst();
+    else if (key === "y" || key === "Y") testYmca(key === "Y");
+  }, wait);
+}
+
 addEventListener("keydown", e => {
+  if (e.repeat && ACTION_KEYS.has(e.key)) return;
+  if (ACTION_KEYS.has(e.key)) {
+    const at = Date.now() + 150;                  // a moment for the other screen to hear about it
+    share({ key: e.key, at }); doAction(e.key, at); return;
+  }
+  const before = JSON.stringify(settingsNow());
+  handleKey(e);
+  if (JSON.stringify(settingsNow()) !== before) share({ settings: settingsNow() });
+});
+function handleKey(e) {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
     offset += (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 500 : 100);
     store.set("offset", offset);
@@ -724,7 +813,7 @@ addEventListener("keydown", e => {
   } else if (e.key === "l" || e.key === "L") {
     localStorage.removeItem("token"); location.reload();
   }
-});
+}
 addEventListener("resize", relayout);
 
 let idleTimer;

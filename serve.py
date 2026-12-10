@@ -156,6 +156,29 @@ table{{border-collapse:collapse}}td,th{{border-bottom:1px solid #ddd;padding:.35
 <table><tr><th>Song</th><th>Artist</th><th>Lyrics</th><th>Words timed</th><th>Beat map</th></tr>{trs}</table>"""
 
 
+# Every open lyrics page (laptop and TV) shares key presses: effects fire on all of them and
+# sync settings stay the same. Pages poll /__cmd and POST what they did.
+CMD_LOCK = threading.Lock()
+CMDS = []           # [{seq, from, key, at}]
+SETTINGS = {}       # latest offset, letterLead, beatLead, beatOn, theme
+
+
+def cmd_state(since):
+    with CMD_LOCK:
+        seq = CMDS[-1]["seq"] if CMDS else 0
+        return {"seq": seq, "cmds": [c for c in CMDS if c["seq"] > since], "settings": SETTINGS}
+
+
+def add_cmd(msg):
+    with CMD_LOCK:
+        if isinstance(msg.get("settings"), dict):
+            SETTINGS.update(msg["settings"])
+        seq = (CMDS[-1]["seq"] if CMDS else 0) + 1
+        CMDS.append({"seq": seq, "from": str(msg.get("from", "")), "key": msg.get("key"),
+                     "at": msg.get("at"), "settings": msg.get("settings")})
+        del CMDS[:-50]
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
@@ -180,6 +203,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send(json.dumps(mtimes()))
         if path == "/__player":
             return self.send(json.dumps(player()))
+        if path == "/__cmd":
+            return self.send(json.dumps(cmd_state(int(q.get("since", 0) or 0))))
         if path == "/__lyrics":
             tid = q.get("id", "")
             if not tid:
@@ -200,6 +225,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path.startswith("/cache/") or path.endswith(".py"):
             return self.send(b"", "text/plain", 404)
         return super().do_GET()
+
+    def do_POST(self):
+        if self.path.partition("?")[0] != "/__cmd":
+            return self.send(b"", "text/plain", 404)
+        try:
+            n = min(int(self.headers.get("Content-Length", 0)), 10000)
+            add_cmd(json.loads(self.rfile.read(n) or b"{}"))
+        except (ValueError, json.JSONDecodeError):
+            return self.send(b"{}", code=400)
+        return self.send(b"{}")
 
     def log_message(self, *a):
         pass
