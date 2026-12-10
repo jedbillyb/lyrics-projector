@@ -492,8 +492,23 @@ function paintWords(pos) {
     if (y !== s.y) { s.y = y; s.style.transform = y ? `translateY(${(-.06 * y).toFixed(4)}em)` : ""; }
   });
 }
+// paused (or nothing playing) for a few seconds: the lyrics give way to a big title, the sparkles stay
+// bright and a firework goes up now and then
+let restSince = 0, restOn = false, restFw = 0;
+function paintRest() {
+  const now = performance.now(), idleNow = !track || !playing;
+  if (!idleNow) restSince = 0; else if (!restSince) restSince = now;
+  const on = idleNow && now - restSince > 2500 && !ymcaTest;
+  if (on !== restOn) {
+    restOn = on; document.body.classList.toggle("rest", on);
+    const t = $("rest").querySelector(".rt");
+    if (on && !t.querySelector("span")) t.innerHTML = [...t.textContent].map((c, i) => `<span style="--i:${i}">${c === " " ? "&nbsp;" : c}</span>`).join("");
+  }
+  if (restOn && now - restFw > 7000) { restFw = now; launch(2, FLIGHT); }
+}
 function tick() {
   update();
+  paintRest();
   const pos = position() + offset;
   updateBreak(pos);
   paintYmca(pos);
@@ -658,7 +673,7 @@ function paintSparkles() {
   const x = c.getContext("2d");
   x.clearRect(0, 0, W, H);
   x.globalCompositeOperation = "lighter";
-  const glow = (.18 + .62 * chorusAmt) * (playing && track ? 1 : .4);
+  const glow = restOn ? .7 : (.18 + .62 * chorusAmt) * (playing && track ? 1 : .4);
   for (const p of specks) {
     p.u = (p.u + dt * .018 * p.z) % 1.1; p.ph += dt * (1.5 + p.z);
     const a = glow * (.35 + .65 * Math.abs(Math.sin(p.ph)));

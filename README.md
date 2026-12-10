@@ -17,6 +17,7 @@ Karaoke-style lyrics for whatever Spotify is playing, made for putting on a proj
 - Swear words show as stars (`****`)
 - Open it on several screens (laptop and TV): effect and sync keys pressed on one happen on all of them
 - Instrumental breaks hand over to a big note that pumps with the beat
+- An idle screen while paused
 
 ## Run
 
@@ -44,6 +45,7 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 - Background: blobs of colour rise, drift and sink like a lava lamp. On every beat the colours swell in and brighten, then ease out (harder in loud parts); a beat can't fire twice, so there's no flicker. It also brightens with the song's energy and in choruses.
 - Each word lifts gently as it's sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
 - Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. Only for breaks of 3 s or more; they come back 3 s before the next line, and the two never show at once.
+- Paused, or nothing playing, for 2.5 s: the lyrics fade out and a big "DISCO" title takes over, its letters hopping in a wave, with bright sparkles and a firework every 7 s. It fades back the moment music plays.
 - Swear words are shown as stars, whole word (`****`), including hyphenated or cut-off spellings ("motherf-", "fu-fu-fuck"). Timing is unaffected.
 - Mirror-ball sparkles drift slowly across the background, faint in verses and bright in choruses.
 - Each chorus opens with eight fireworks, two per beat for four beats, and a little confetti from the bottom corners (fireworks-js and canvas-confetti, saved in `vendor/` so the show works offline; MIT and ISC licences).

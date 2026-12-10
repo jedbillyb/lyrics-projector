@@ -39,7 +39,17 @@ body.idle { cursor: none; }
   background: radial-gradient(ellipse at center, rgba(0,0,0,.12) 0%, rgba(0,0,0,.22) 70%, rgba(0,0,0,.35) 100%); }
 
 /* ---- lyrics ---- */
-#stage { position: fixed; inset: 0; }
+#stage { position: fixed; inset: 0; transition: opacity .8s, filter .8s; }
+
+/* ---- paused / nothing playing: a big title instead of the lyrics ---- */
+body.rest #stage { opacity: 0; filter: blur(1vw); }
+#rest { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  opacity: 0; scale: .9; filter: blur(1.2vw); transition: opacity 1.2s, scale 1.4s cubic-bezier(.2,.7,.2,1), filter 1.2s; }
+body.rest #rest { opacity: 1; scale: 1; filter: none; }
+#rest .rt { font-size: 19vw; font-weight: 900; letter-spacing: .03em; color: #fff; white-space: nowrap;
+  text-shadow: 0 0 3vw var(--l1), .45vw .45vw 0 var(--c1), .9vw .9vw 0 var(--c3); }
+#rest .rt span { display: inline-block; animation: hop 2.6s ease-in-out infinite; animation-delay: calc(var(--i) * .14s); }
+@keyframes hop { 0%, 60%, 100% { transform: none; } 25% { transform: translateY(-.08em) rotate(-3deg); } 42% { transform: translateY(.015em); } }
 #lines { position: absolute; left: 0; right: 0; top: 50%;
   transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .4s .35s; will-change: transform; }
 body.paused #lines { opacity: .35; }
