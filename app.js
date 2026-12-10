@@ -512,10 +512,10 @@ function paintWords(pos) {
 }
 // paused (or nothing playing) for a few seconds: the lyrics give way to a big title, the sparkles stay
 // bright and a firework goes up now and then
-let restSince = 0, restOn = false, restFw = 0;
+let restSince = 0, restOn = false, restFw = 0, playedHere = false;   // a page opened while paused rests at once
 function paintRest() {
   const now = performance.now(), idleNow = !track || !playing;
-  if (!idleNow) restSince = 0; else if (!restSince) restSince = now;
+  if (!idleNow) { restSince = 0; playedHere = true; } else if (!restSince) restSince = playedHere ? now : now - 2500;
   const on = idleNow && now - restSince > 2500 && !ymcaTest;
   if (on !== restOn) {
     restOn = on; document.body.classList.toggle("rest", on);
