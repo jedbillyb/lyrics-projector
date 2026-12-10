@@ -42,7 +42,8 @@ function applyHues(h) {
   r.setProperty("--l1", `hsl(${h[0]} 100% 82%)`);
   r.setProperty("--l2", `hsl(${h[1]} 100% 82%)`);
 }
-function applyTheme() { applyHues(ymcaSong ? rainbowHues() : THEMES[theme] || (albumHues && cleanHues(albumHues)) || THEMES.Neon); }
+const FUNK = [42, 330, 15, 300];                  // Uptown Funk: gold, pink, orange, magenta
+function applyTheme() { applyHues(ymcaSong ? rainbowHues() : funkSong ? FUNK : THEMES[theme] || (albumHues && cleanHues(albumHues)) || THEMES.Neon); }
 
 // Colours far apart on the wheel blend murky where the blobs overlap (red + green = brown, yellow + blue =
 // olive), so album colours keep the main colour and only neighbours of it within 75°, never green.
@@ -546,11 +547,15 @@ function rainbowHues() {
   return [0, 30, 60, 90].map(o => Math.round(base + o) % 360);
 }
 let lastHues = 0;
+let funkSong = false;
 let ymcaSong = false, ymcaEls = [], ymcaOn = false, ymcaKey = null, slamT = -1e9, finaleAt = Infinity;
 
 function setYmcaSong(t) {
   const on = !!t && /^y\W*m\W*c\W*a\b/i.test((t.name || "").trim());
   document.body.classList.toggle("ymca-song", on);
+  const funk = !!t && /^uptown funk/i.test((t.name || "").trim());
+  document.body.classList.toggle("funk-song", funk);
+  if (funk !== funkSong) { funkSong = funk; applyTheme(); }
   if (on !== ymcaSong) { ymcaSong = on; applyTheme(); }
   if (on) makeYmcaEls();
 }
@@ -691,7 +696,7 @@ function paintSparkles() {
   const x = c.getContext("2d");
   x.clearRect(0, 0, W, H);
   x.globalCompositeOperation = "lighter";
-  const glow = restOn ? .7 : (.18 + .62 * chorusAmt) * (playing && track ? 1 : .4);
+  const glow = restOn ? .7 : funkSong && playing ? Math.max(.5, .18 + .62 * chorusAmt) : (.18 + .62 * chorusAmt) * (playing && track ? 1 : .4);
   for (const p of specks) {
     p.u = (p.u + dt * .018 * p.z) % 1.1; p.ph += dt * (1.5 + p.z);
     const a = glow * (.35 + .65 * Math.abs(Math.sin(p.ph)));
@@ -729,8 +734,41 @@ function celebrate(l) {                            // a chorus starts
   }
   if (!ymcaSong) burst(110);
 }
+// Uptown Funk: the four corner lights take turns on the beat, clockwise; on every "just watch" they all
+// flash with fireworks and gold confetti, and "Hey, hey, hey, oh!" gets a gold burst
+const GOLD = ["#ffd84d", "#ffb800", "#fff3b0", "#ff4fb0", "#ffffff", "#ff8a1f"];
+const cornerEls = [...document.querySelectorAll("#corners i")], cornerAmp = [0, 0, 0, 0];
+let cornerBeat = -1e9, cornerIdx = 0, lastCorner = 0, funkHit = -1;
+function goldBurst(n = 140) {
+  const o = { particleCount: n, spread: 75, startVelocity: 72, ticks: 300, colors: GOLD, scalar: 1.5 };
+  shoot({ ...o, angle: 60, origin: { x: 0, y: 1 } });
+  shoot({ ...o, angle: 120, origin: { x: 1, y: 1 } });
+}
+function paintFunk(pos) {
+  const now = performance.now(), dt = Math.min(100, now - lastCorner);
+  lastCorner = now;
+  if (!funkSong) return;
+  for (let i = 0; i < 4; i++) cornerAmp[i] *= Math.exp(-dt / 320);
+  const b = beatAt(pos + beatLead);
+  if (beatOn && playing && b.t != null && b.t > cornerBeat + b.period * .5) {
+    cornerBeat = b.t; cornerIdx = (cornerIdx + 1) % 4; cornerAmp[cornerIdx] = 1;
+  }
+  const l = lines && lines[idx];
+  if (playing && l && l.text && idx !== funkHit) {
+    const words = l.text.trim().split(/\s+/);
+    if (/just watch/i.test(l.text)) {
+      funkHit = idx;
+      const k = words.findIndex(w => /^watch/i.test(w));
+      const at = l.w && l.w[k] ? l.w[k][0] : l.start + 1300, ms = Math.max(0, at - pos);
+      launch(2, Math.max(200, ms)); launch(2, Math.max(200, ms));
+      setTimeout(() => { goldBurst(); cornerAmp.fill(1); }, ms);
+    } else if (/^hey, hey, hey/i.test(l.text)) { funkHit = idx; goldBurst(90); cornerAmp.fill(1); }
+  }
+  cornerEls.forEach((e, i) => e.style.setProperty("--a", cornerAmp[i].toFixed(3)));
+}
 function paintParty(pos) {
   const now = performance.now();
+  paintFunk(pos);
   if (playing && track && lines && lines[idx] && lines[idx].chorus && !inBreak) {
     let b = idx; while (b > 0 && lines[b - 1].chorus) b--;
     if (b !== chorusBlock) { chorusBlock = b; if (b === idx && pos - lines[idx].start < 800) celebrate(lines[idx]); }

@@ -13,6 +13,7 @@ Karaoke-style lyrics for whatever Spotify is playing, made for putting on a proj
 - Word-by-word timing learned from the real audio the first time a song plays, then reused offline
 - Background colours from the album art, swelling on every beat (live beat tracking, saved beat maps)
 - Fireworks and confetti as each chorus starts, sparkles that brighten in choruses
+- An Uptown Funk mode: gold lyrics and four corner lights chasing the beat
 - A special YMCA mode: giant letters slam in on each sung letter, with a confetti finale
 - Swear words show as stars (`****`)
 - Open it on several screens (laptop and TV): effect and sync keys pressed on one happen on all of them
@@ -45,6 +46,7 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 - Background: blobs of colour rise, drift and sink like a lava lamp. On every beat the colours swell in and brighten, then ease out (harder in loud parts); a beat can't fire twice, so there's no flicker. It also brightens with the song's energy and in choruses.
 - Each word lifts gently as it's sung. Choruses (lines sung more than once, next to another repeated line) come up bigger.
 - Intros, instrumental breaks, outros and songs without lyrics: the lyrics step aside for a big note that pumps with the beat. Only for breaks of 3 s or more; they come back 3 s before the next line, and the two never show at once.
+- Uptown Funk (any song titled Uptown Funk): gold, pink, orange and magenta colours, gold italic lyrics with a retro pink shadow, bright sparkles all song, and four corner lights (gold, blue, orange, purple) that light up in turn, clockwise, on each beat. On every "just watch" all four flash with fireworks and gold confetti; "Hey, hey, hey, oh!" gets a gold burst.
 - Paused, or nothing playing, for 2.5 s: the lyrics fade out and a big "DISCO" title takes over, its letters hopping in a wave, with bright sparkles and a firework every 7 s. It fades back the moment music plays.
 - Album colours never include green, and keep to neighbouring colours (within 75° of the cover's main colour), so where the blobs overlap they never blend to olive or brown.
 - Swear words are shown as stars, whole word (`****`), including hyphenated or cut-off spellings ("motherf-", "fu-fu-fuck"). Timing is unaffected.
