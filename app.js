@@ -18,6 +18,8 @@ let size = store.get("size", 1);
 document.documentElement.style.setProperty("--size", size);
 let beatLead = store.get("beatLead", 80);     // ms: draw beats this early (the TV shows pictures late)
 let beatOn = store.get("beatOn", true);
+let partyLook = store.get("partyLook", true);   // gold italic lyrics on every song (G)
+let cornersOn = store.get("cornersOn", false);  // corner lights chasing the beat on every song (K)
 let letterLead = store.get("letterLead", 200); // ms: YMCA letters start this early, so each slam lands as it's sung
 
 // ---------- colours ----------
@@ -548,7 +550,11 @@ function rainbowHues() {
 }
 let lastHues = 0;
 let funkSong = false;
+const lookOn = () => !ymcaSong && (funkSong || partyLook);
+const cornersNow = () => !ymcaSong && (funkSong || cornersOn);
+const setLook = () => { document.body.classList.toggle("funk-look", lookOn()); document.body.classList.toggle("corners-on", cornersNow()); };
 let ymcaSong = false, ymcaEls = [], ymcaOn = false, ymcaKey = null, slamT = -1e9, finaleAt = Infinity;
+setLook();
 
 function setYmcaSong(t) {
   const on = !!t && /^y\W*m\W*c\W*a\b/i.test((t.name || "").trim());
@@ -557,6 +563,7 @@ function setYmcaSong(t) {
   document.body.classList.toggle("funk-song", funk);
   if (funk !== funkSong) { funkSong = funk; applyTheme(); }
   if (on !== ymcaSong) { ymcaSong = on; applyTheme(); }
+  setLook();
   if (on) makeYmcaEls();
 }
 function makeYmcaEls() {
@@ -747,14 +754,14 @@ function goldBurst(n = 140) {
 function paintFunk(pos) {
   const now = performance.now(), dt = Math.min(100, now - lastCorner);
   lastCorner = now;
-  if (!funkSong) return;
+  if (!cornersNow()) return;
   for (let i = 0; i < 4; i++) cornerAmp[i] *= Math.exp(-dt / 320);
   const b = beatAt(pos + beatLead);
   if (beatOn && playing && b.t != null && b.t > cornerBeat + b.period * .5) {
     cornerBeat = b.t; cornerIdx = (cornerIdx + 1) % 4; cornerAmp[cornerIdx] = 1;
   }
   const l = lines && lines[idx];
-  if (playing && l && l.text && idx !== funkHit) {
+  if (funkSong && playing && l && l.text && idx !== funkHit) {
     const words = l.text.trim().split(/\s+/);
     if (/just watch/i.test(l.text)) {
       funkHit = idx;
@@ -814,13 +821,15 @@ const PAGE_ID = Math.random().toString(36).slice(2);
 const ACTION_KEYS = new Set(["y", "Y", "1", "2", "3"]);
 let cmdSeq = -1;
 const share = msg => fetch("/__cmd", { method: "POST", body: JSON.stringify({ from: PAGE_ID, ...msg }) }).catch(() => {});
-const settingsNow = () => ({ offset, letterLead, beatLead, beatOn, theme });
+const settingsNow = () => ({ offset, letterLead, beatLead, beatOn, theme, partyLook, cornersOn });
 function applySettings(st) {
   if (!st) return;
   if (typeof st.offset === "number" && st.offset !== offset) { offset = st.offset; store.set("offset", offset); update(true); }
   if (typeof st.letterLead === "number") { letterLead = st.letterLead; store.set("letterLead", letterLead); }
   if (typeof st.beatLead === "number") { beatLead = st.beatLead; store.set("beatLead", beatLead); }
   if (typeof st.beatOn === "boolean") { beatOn = st.beatOn; store.set("beatOn", beatOn); }
+  if (typeof st.partyLook === "boolean") { partyLook = st.partyLook; store.set("partyLook", partyLook); setLook(); }
+  if (typeof st.cornersOn === "boolean") { cornersOn = st.cornersOn; store.set("cornersOn", cornersOn); setLook(); }
   if (typeof st.theme === "string" && st.theme !== theme && themeNames.includes(st.theme)) { theme = st.theme; store.set("theme", theme); applyTheme(); }
 }
 async function pollCmds() {
@@ -881,6 +890,10 @@ function handleKey(e) {
     store.set("letterLead", letterLead); toast(`YMCA letters ${letterLead} ms early`);
   } else if (e.key === "b" || e.key === "B") {
     beatOn = !beatOn; store.set("beatOn", beatOn); toast(`Beat effects ${beatOn ? "on" : "off"}`);
+  } else if (e.key === "g" || e.key === "G") {
+    partyLook = !partyLook; store.set("partyLook", partyLook); setLook(); toast(`Gold lyrics ${partyLook ? "on" : "off"}`);
+  } else if (e.key === "k" || e.key === "K") {
+    cornersOn = !cornersOn; store.set("cornersOn", cornersOn); setLook(); toast(`Corner lights ${cornersOn ? "on" : "off"}`);
   } else if (e.key === "l" || e.key === "L") {
     localStorage.removeItem("token"); location.reload();
   }

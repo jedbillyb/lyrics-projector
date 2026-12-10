@@ -63,14 +63,14 @@ body.paused #lines { opacity: .35; }
 .line.gap { font-size: calc(4.4vw * var(--size)); }
 @keyframes pop { 0% { transform: scale(.9); } 100% { transform: scale(1); } }
 
-/* ---- Uptown Funk: gold italic lyrics with a retro pink shadow, and four corner lights chasing the beat ---- */
-body.funk-song .line { font-style: italic; }
-body.funk-song .line.on .w {
+/* ---- party look, always on for Uptown Funk: gold italic lyrics with a retro pink shadow (G), four corner lights chasing the beat (K) ---- */
+body.funk-look .line { font-style: italic; }
+body.funk-look .line.on .w {
   background: linear-gradient(90deg, #ffd84d calc(var(--p, 0) * 112% - 12%), rgba(255,255,255,.5) calc(var(--p, 0) * 112%));
   -webkit-background-clip: text; background-clip: text; }
-body.funk-song .line.on:has(.w) { filter: drop-shadow(.06em .06em 0 rgba(160,20,120,.85)); }
+body.funk-look .line.on:has(.w) { filter: drop-shadow(.06em .06em 0 rgba(160,20,120,.85)); }
 #corners { display: none; }
-body.funk-song #corners { display: block; }
+body.corners-on #corners { display: block; }
 #corners i { position: fixed; width: 76vmax; height: 76vmax; border-radius: 50%; translate: -50% -50%; pointer-events: none;
   background: radial-gradient(circle, rgba(255,255,255,.95) 0, var(--k) 14%, color-mix(in srgb, var(--k) 55%, transparent) 32%, transparent 60%);
   opacity: calc(.15 + .85 * var(--a, 0)); }

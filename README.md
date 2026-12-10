@@ -13,7 +13,9 @@ Karaoke-style lyrics for whatever Spotify is playing, made for putting on a proj
 - Word-by-word timing learned from the real audio the first time a song plays, then reused offline
 - Background colours from the album art, swelling on every beat (live beat tracking, saved beat maps)
 - Fireworks and confetti as each chorus starts, sparkles that brighten in choruses
-- An Uptown Funk mode: gold lyrics and four corner lights chasing the beat
+- Gold italic lyrics with a retro pink shadow on every song (G turns it off)
+- Four corner lights that chase the beat (K turns them on for every song)
+- An Uptown Funk mode: funk colours, corner lights always on, bursts on "just watch"
 - A special YMCA mode: giant letters slam in on each sung letter, with a confetti finale
 - Swear words show as stars (`****`)
 - Open it on several screens (laptop and TV): effect and sync keys pressed on one happen on all of them
@@ -69,6 +71,8 @@ Every page open on this server is linked: effect keys and sync settings (everyth
 - + / -: text size
 - C: colour theme (album colours, Neon, Sunset, Ocean, Candy, Lime)
 - B: beat effects on/off
+- G: gold italic lyrics on/off (on by default; always on for Uptown Funk, never for YMCA)
+- K: corner lights on/off for every song (off by default; always on for Uptown Funk)
 - [ / ]: beat timing, 10 ms per press (starts 80 ms early, for the TV's picture delay). If pulses land after the kick, press ]
 - , / .: YMCA letters 20 ms earlier / later per press
 - F: fullscreen
