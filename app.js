@@ -42,8 +42,26 @@ function applyHues(h) {
   r.setProperty("--l1", `hsl(${h[0]} 100% 82%)`);
   r.setProperty("--l2", `hsl(${h[1]} 100% 82%)`);
 }
-function applyTheme() { applyHues(ymcaSong ? rainbowHues() : THEMES[theme] || albumHues || THEMES.Neon); }
+function applyTheme() { applyHues(ymcaSong ? rainbowHues() : THEMES[theme] || (albumHues && cleanHues(albumHues)) || THEMES.Neon); }
 
+// Colours far apart on the wheel blend murky where the blobs overlap (red + green = brown, yellow + blue =
+// olive), so album colours keep the main colour and only neighbours of it within 75°, never green.
+// Anything else is swapped for a neighbour of the main colour.
+const isGreen = h => h >= 60 && h < 170;
+const hueDist = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+function cleanHues(picks) {
+  let d = picks[0];
+  if (isGreen(d)) d = d < 110 ? 48 : 180;
+  const out = [d];
+  const ok = h => !isGreen(h) && hueDist(h, d) <= 75 && out.every(p => hueDist(p, h) >= 25);
+  const near = [-40, 40, -70, 70, -20, 20, -55, 55].map(a => (d + a + 360) % 360);
+  for (const h of picks.slice(1)) {
+    const c = [h, ...near].find(ok);
+    if (c != null) out.push(c);
+  }
+  while (out.length < 4) out.push(near.find(ok) ?? near.find(h => !isGreen(h) && !out.includes(h)) ?? d);
+  return out;
+}
 function huesFromImage(url) {
   return new Promise(res => {
     if (!url) return res(null);
