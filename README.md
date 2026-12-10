@@ -67,7 +67,7 @@ Open http://127.0.0.1:8888/dash on the laptop to run the show from one page:
 - A live picture of the TV (a screenshot of the TV output several times a second, with `grim`; set `TV_OUTPUT` if it isn't `HDMI-A-1`)
 - Now playing with previous, play/pause and next (Spotify desktop over MPRIS)
 - Up next: the Spotify queue (uses the Spotify login of the lyrics page in the same browser)
-- Effect buttons, gold lyrics, corner lights, beat effects, colours and lyrics timing, applied to every open lyrics page
+- Effect tiles, gold lyrics, corner lights, beat effects, colours and lyrics timing, applied to every open lyrics page (the same keys work on the dashboard: 1, 2, 3, Y, G, K, B, arrows, 0)
 
 ## Keys
 
