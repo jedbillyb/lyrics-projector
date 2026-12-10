@@ -11,7 +11,16 @@
   h2 { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #888; margin: 0 0 8px; }
   .box { border: 1px solid #333; border-radius: 10px; padding: 12px; }
   #left { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-  #tvwrap { position: relative; aspect-ratio: 16 / 9; max-height: 58vh; background: #111; border: 1px solid #333; border-radius: 10px; overflow: hidden; align-self: center; width: 100%; }
+  #tvwrap { position: relative; flex: none; aspect-ratio: 16 / 9; width: min(100%, 58vh * 16 / 9); background: #111; border: 1px solid #333; border-radius: 10px; overflow: hidden; align-self: center; }
+  @media (max-width: 1000px) {
+    html, body { height: auto; }
+    body { grid-template-columns: minmax(0, 1fr); }
+    #tvwrap { width: 100%; }
+    #now { grid-template-columns: 56px 1fr; }
+    #art { width: 56px; height: 56px; }
+    #ctl { grid-column: 1 / -1; justify-content: center; }
+    #queue { max-height: none; }
+  }
   #tv { width: 100%; height: 100%; object-fit: contain; display: block; }
   #tvlabel { position: absolute; left: 8px; top: 8px; font-size: 11px; background: rgba(0,0,0,.7); padding: 2px 7px; border-radius: 4px; }
   #tvlabel.stale { background: #fff; color: #000; }
@@ -195,7 +204,7 @@ async function loadQueue() {
   if (qBusy) return; qBusy = true;
   try {
     const t = await token();
-    if (!t) { $("qmsg").textContent = "Queue needs Spotify login: open the lyrics page in this browser and log in."; return; }
+    if (!t) { $("qmsg").textContent = "Queue needs a Spotify login in this browser: on the Lyrics tab press L, log in, then come back here."; return; }
     const r = await fetch("https://api.spotify.com/v1/me/player/queue", { headers: { Authorization: "Bearer " + t } });
     if (r.status === 401) { const tok = local("token", {}); tok.expires = 0; localStorage.setItem("token", JSON.stringify(tok)); return; }
     if (!r.ok) { $("qmsg").textContent = "Spotify queue unavailable (" + r.status + ")"; return; }
