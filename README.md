@@ -60,6 +60,15 @@ Opens http://127.0.0.1:8888. Drag the window to the projector and press F. Song 
 
 Edits to `style.css` swap in place. Edits to `app.js` or `index.html` reload the page with the song and position carried over. An `app.js` with a syntax error is ignored, so the running screen keeps going.
 
+## Dashboard
+
+Open http://127.0.0.1:8888/dash on the laptop to run the show from one page:
+
+- A live picture of the TV (a screenshot of the TV output several times a second, with `grim`; set `TV_OUTPUT` if it isn't `HDMI-A-1`)
+- Now playing with previous, play/pause and next (Spotify desktop over MPRIS)
+- Up next: the Spotify queue (uses the Spotify login of the lyrics page in the same browser)
+- Effect buttons, gold lyrics, corner lights, beat effects, colours and lyrics timing, applied to every open lyrics page
+
 ## Keys
 
 Every page open on this server is linked: effect keys and sync settings (everything below except text size, fullscreen and log out) apply on all of them at once, so you can drive the TV from the laptop's window.

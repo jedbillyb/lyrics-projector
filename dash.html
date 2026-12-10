@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyrics dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 15px/1.35 system-ui, sans-serif; }
+  body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 16px; }
+  h2 { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #888; margin: 0 0 8px; }
+  .box { border: 1px solid #333; border-radius: 10px; padding: 12px; }
+  #left { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  #tvwrap { position: relative; aspect-ratio: 16 / 9; max-height: 58vh; background: #111; border: 1px solid #333; border-radius: 10px; overflow: hidden; align-self: center; width: 100%; }
+  #tv { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #tvlabel { position: absolute; left: 8px; top: 8px; font-size: 11px; background: rgba(0,0,0,.7); padding: 2px 7px; border-radius: 4px; }
+  #tvlabel.stale { background: #fff; color: #000; }
+  #now { display: grid; grid-template-columns: 72px 1fr auto; gap: 14px; align-items: center; }
+  #art { width: 72px; height: 72px; border-radius: 6px; background: #222; object-fit: cover; }
+  #title { font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #artist { color: #aaa; }
+  #bar { height: 4px; background: #333; border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  #fill { height: 100%; background: #fff; width: 0; }
+  #times { display: flex; justify-content: space-between; font-size: 12px; color: #888; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  #ctl { display: flex; gap: 8px; }
+  button { background: #000; color: #fff; border: 1px solid #555; border-radius: 8px; padding: 10px 14px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #fff; }
+  button:active { background: #fff; color: #000; }
+  button.on { background: #fff; color: #000; border-color: #fff; }
+  #ctl button { width: 56px; height: 56px; font-size: 22px; padding: 0; }
+  #ctl #pp { width: 72px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row + h2 { margin-top: 12px; }
+  kbd { font: 11px ui-monospace, monospace; color: #888; margin-left: 4px; }
+  button.on kbd { color: #555; }
+  #offset { font-variant-numeric: tabular-nums; min-width: 70px; text-align: center; }
+  select { background: #000; color: #fff; border: 1px solid #555; border-radius: 8px; padding: 9px; font: inherit; }
+  #right { display: flex; flex-direction: column; min-height: 0; }
+  #queue { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  #queue li { display: grid; grid-template-columns: 22px 40px 1fr; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #1c1c1c; }
+  #queue li .n { color: #666; font-size: 12px; text-align: right; }
+  #queue img { width: 40px; height: 40px; border-radius: 4px; background: #222; object-fit: cover; }
+  #queue .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #queue .a { color: #888; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #queue li:first-child .t { font-weight: 700; }
+  #qmsg { color: #888; }
+  #toast { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; background: #fff; color: #000; padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="left">
+  <div id="tvwrap"><img id="tv" alt="TV"><span id="tvlabel">TV live</span></div>
+
+  <div class="box" id="now">
+    <img id="art" alt="">
+    <div style="min-width:0">
+      <div id="title">Nothing playing</div>
+      <div id="artist"></div>
+      <div id="bar"><div id="fill"></div></div>
+      <div id="times"><span id="pos">0:00</span><span id="len">0:00</span></div>
+    </div>
+    <div id="ctl">
+      <button id="prev" title="Previous">⏮&#xFE0E;</button>
+      <button id="pp" title="Play / pause">⏯&#xFE0E;</button>
+      <button id="next" title="Next">⏭&#xFE0E;</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>Effects (TV and every open lyrics page)</h2>
+    <div class="row">
+      <button data-key="1">Confetti<kbd>1</kbd></button>
+      <button data-key="2">Fireworks<kbd>2</kbd></button>
+      <button data-key="3">Big confetti<kbd>3</kbd></button>
+      <button data-key="y">Test YMCA<kbd>Y</kbd></button>
+    </div>
+    <h2>Look</h2>
+    <div class="row">
+      <button data-set="partyLook">Gold lyrics<kbd>G</kbd></button>
+      <button data-set="cornersOn">Corner lights<kbd>K</kbd></button>
+      <button data-set="beatOn">Beat effects<kbd>B</kbd></button>
+      <select id="theme" title="Colours"></select>
+    </div>
+    <h2>Lyrics timing</h2>
+    <div class="row">
+      <button data-off="-500">−0.5 s</button>
+      <button data-off="-100">−0.1 s</button>
+      <span id="offset">0.0 s</span>
+      <button data-off="100">+0.1 s</button>
+      <button data-off="500">+0.5 s</button>
+      <button data-off="0">Reset</button>
+      <span style="color:#888;font-size:13px">+ shows lyrics earlier</span>
+    </div>
+  </div>
+</div>
+
+<div id="right" class="box">
+  <h2>Up next</h2>
+  <div id="qmsg"></div>
+  <ol id="queue"></ol>
+</div>
+<div id="toast"></div>
+
+<script>
+const CLIENT_ID = "65c6a38a5bde4f43badba732a39388f8";
+const THEMES = ["Album colours", "Neon", "Sunset", "Ocean", "Candy", "Lime"];
+const DEFAULTS = { offset: 0, partyLook: true, cornersOn: false, beatOn: true, theme: "Album colours" };
+const PAGE_ID = "dash-" + Math.random().toString(36).slice(2);
+const $ = id => document.getElementById(id);
+const local = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+let settings = {};
+for (const k in DEFAULTS) settings[k] = local(k, DEFAULTS[k]);
+
+function toast(s) { const t = $("toast"); t.textContent = s; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1400); }
+const fmt = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+
+// ---- live TV picture: next frame as soon as the last one arrives ----
+const tv = $("tv");
+let lastFrame = Date.now();
+function nextFrame() { tv.src = "/__tv.jpg?t=" + Date.now(); }
+tv.onload = () => { lastFrame = Date.now(); $("tvlabel").textContent = "TV live"; $("tvlabel").classList.remove("stale"); setTimeout(nextFrame, 150); };
+tv.onerror = () => setTimeout(nextFrame, 1500);
+setInterval(() => { if (Date.now() - lastFrame > 4000) { $("tvlabel").textContent = "TV picture not updating"; $("tvlabel").classList.add("stale"); nextFrame(); } }, 2000);
+nextFrame();
+
+// ---- now playing (Spotify desktop over MPRIS, via serve.py) ----
+let p = null, pAt = 0, shownId = null;
+async function pollPlayer() {
+  try { p = await (await fetch("/__player", { cache: "no-store" })).json(); pAt = performance.now(); } catch { p = null; }
+  if (p && p.ok && p.id !== shownId) { shownId = p.id; loadQueue(); }
+  setTimeout(pollPlayer, 700);
+}
+function paintNow() {
+  if (p && p.ok && p.title) {
+    $("title").textContent = p.title;
+    $("artist").textContent = p.artist + (p.playing ? "" : "  (paused)");
+    const art = p.art ? "/__art?u=" + encodeURIComponent(p.art) : "";
+    if ($("art").dataset.u !== art) { $("art").dataset.u = art; $("art").src = art; }
+    const pos = p.pos_ms + (p.playing ? performance.now() - pAt : 0);
+    $("fill").style.width = Math.min(100, pos / (p.length_ms || 1) * 100) + "%";
+    $("pos").textContent = fmt(pos); $("len").textContent = fmt(p.length_ms);
+    $("pp").textContent = p.playing ? "⏸\uFE0E" : "▶\uFE0E";
+  } else { $("title").textContent = "Spotify not running"; $("artist").textContent = ""; }
+  requestAnimationFrame(paintNow);
+}
+pollPlayer(); paintNow();
+for (const [id, act] of [["prev", "prev"], ["pp", "playpause"], ["next", "next"]])
+  $(id).onclick = () => fetch("/__ctl?do=" + act, { method: "POST" });
+
+// ---- effects and settings, shared with every lyrics page through /__cmd ----
+const share = msg => fetch("/__cmd", { method: "POST", body: JSON.stringify({ from: PAGE_ID, ...msg }) });
+document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => share({ key: b.dataset.key, at: Date.now() + 150 }));
+document.querySelectorAll("[data-set]").forEach(b => b.onclick = () => {
+  const k = b.dataset.set; settings[k] = !settings[k]; share({ settings: { [k]: settings[k] } }); paintSettings();
+});
+document.querySelectorAll("[data-off]").forEach(b => b.onclick = () => {
+  const d = +b.dataset.off; settings.offset = d ? settings.offset + d : 0;
+  share({ settings: { offset: settings.offset } }); paintSettings();
+});
+THEMES.forEach(t => $("theme").add(new Option(t, t)));
+$("theme").onchange = () => { settings.theme = $("theme").value; share({ settings: { theme: settings.theme } }); };
+function paintSettings() {
+  document.querySelectorAll("[data-set]").forEach(b => b.classList.toggle("on", !!settings[b.dataset.set]));
+  $("offset").textContent = (settings.offset > 0 ? "+" : "") + (settings.offset / 1000).toFixed(1) + " s";
+  if (document.activeElement !== $("theme")) $("theme").value = settings.theme;
+}
+let seq = -1;
+async function pollCmds() {
+  try {
+    const j = await (await fetch("/__cmd?since=" + Math.max(seq, 0), { cache: "no-store" })).json();
+    Object.assign(settings, j.settings || {});   // a key pressed on any lyrics page shows here too
+    seq = j.seq; paintSettings();
+  } catch {}
+  setTimeout(pollCmds, 300);
+}
+pollCmds();
+
+// ---- queue (Spotify Web API, using the login of the lyrics page in this browser) ----
+async function token() {
+  const tok = local("token", null);
+  if (!tok || !tok.refresh) return null;
+  if (Date.now() < tok.expires) return tok.access;
+  const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: tok.refresh }) });
+  if (!r.ok) return null;
+  const j = await r.json();
+  localStorage.setItem("token", JSON.stringify({ access: j.access_token, refresh: j.refresh_token || tok.refresh,
+    expires: Date.now() + (j.expires_in - 60) * 1000 }));
+  return j.access_token;
+}
+let qBusy = false;
+async function loadQueue() {
+  if (qBusy) return; qBusy = true;
+  try {
+    const t = await token();
+    if (!t) { $("qmsg").textContent = "Queue needs Spotify login: open the lyrics page in this browser and log in."; return; }
+    const r = await fetch("https://api.spotify.com/v1/me/player/queue", { headers: { Authorization: "Bearer " + t } });
+    if (r.status === 401) { const tok = local("token", {}); tok.expires = 0; localStorage.setItem("token", JSON.stringify(tok)); return; }
+    if (!r.ok) { $("qmsg").textContent = "Spotify queue unavailable (" + r.status + ")"; return; }
+    const items = ((await r.json()).queue || []).slice(0, 20);
+    $("qmsg").textContent = items.length ? "" : "Nothing queued";
+    $("queue").replaceChildren(...items.map((it, i) => {
+      const li = document.createElement("li");
+      const img = (it.album?.images || it.images || []).slice(-1)[0]?.url || "";
+      li.innerHTML = `<span class="n">${i + 1}</span><img alt=""><div style="min-width:0"><div class="t"></div><div class="a"></div></div>`;
+      if (img) li.querySelector("img").src = img;
+      li.querySelector(".t").textContent = it.name || "";
+      li.querySelector(".a").textContent = (it.artists || []).map(a => a.name).join(", ") || it.show?.name || "";
+      return li;
+    }));
+  } catch { $("qmsg").textContent = "Queue: no connection"; }
+  finally { qBusy = false; }
+}
+setInterval(loadQueue, 15000);
+</script>
+</body>
+</html>

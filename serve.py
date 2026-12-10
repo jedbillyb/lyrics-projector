@@ -37,6 +37,35 @@ MPRIS = ["busctl", "--user", "--json=short", "get-property", "org.mpris.MediaPla
          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Position", "PlaybackStatus", "Metadata"]
 
 
+CTL = {"playpause": "PlayPause", "next": "Next", "prev": "Previous"}
+TV_OUTPUT = os.environ.get("TV_OUTPUT", "HDMI-A-1")
+TV_LOCK = threading.Lock()
+TV_FRAME = {"at": 0.0, "data": b""}
+
+
+def control(action):
+    """Play/pause/skip in the Spotify desktop app over MPRIS (for the dashboard's buttons)."""
+    m = CTL.get(action)
+    if not m:
+        return False
+    return subprocess.run(["busctl", "--user", "call", "org.mpris.MediaPlayer2.spotify", "/org/mpris/MediaPlayer2",
+                           "org.mpris.MediaPlayer2.Player", m], capture_output=True, timeout=2).returncode == 0
+
+
+def tv_frame():
+    """A small JPEG of what the TV shows right now (grim), shared between viewers, at most ~5 per second."""
+    with TV_LOCK:
+        if time.time() - TV_FRAME["at"] > .2:
+            try:
+                out = subprocess.run(["grim", "-o", TV_OUTPUT, "-t", "jpeg", "-q", "70", "-s", ".5", "-"],
+                                     capture_output=True, timeout=3)
+                TV_FRAME["data"] = out.stdout if out.returncode == 0 else b""
+            except Exception:
+                TV_FRAME["data"] = b""
+            TV_FRAME["at"] = time.time()
+        return TV_FRAME["data"]
+
+
 def player():
     """Spotify desktop's own playback position over MPRIS (local, ~ms accurate)."""
     try:
@@ -161,11 +190,12 @@ table{{border-collapse:collapse}}td,th{{border-bottom:1px solid #ddd;padding:.35
 CMD_LOCK = threading.Lock()
 CMDS = []           # [{seq, from, key, at}]
 SETTINGS = {}       # latest offset, letterLead, beatLead, beatOn, theme
+SEQ0 = int(time.time() * 1000)   # numbers keep rising across a restart, so open pages still see new commands
 
 
 def cmd_state(since):
     with CMD_LOCK:
-        seq = CMDS[-1]["seq"] if CMDS else 0
+        seq = CMDS[-1]["seq"] if CMDS else SEQ0
         return {"seq": seq, "cmds": [c for c in CMDS if c["seq"] > since], "settings": SETTINGS}
 
 
@@ -173,7 +203,7 @@ def add_cmd(msg):
     with CMD_LOCK:
         if isinstance(msg.get("settings"), dict):
             SETTINGS.update(msg["settings"])
-        seq = (CMDS[-1]["seq"] if CMDS else 0) + 1
+        seq = (CMDS[-1]["seq"] if CMDS else SEQ0) + 1
         CMDS.append({"seq": seq, "from": str(msg.get("from", "")), "key": msg.get("key"),
                      "at": msg.get("at"), "settings": msg.get("settings")})
         del CMDS[:-50]
@@ -218,6 +248,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path == "/__art":
             data = lyrics.art(q.get("u", ""))
             return self.send(data, "image/jpeg") if data else self.send(b"", "text/plain", 404)
+        if path == "/__tv.jpg":
+            data = tv_frame()
+            return self.send(data, "image/jpeg") if data else self.send(b"", "text/plain", 404)
+        if path in ("/dash", "/dash/"):
+            self.path = "/dash.html"
+            return super().do_GET()
         if path == "/status":
             return self.send(status_page(), "text/html; charset=utf-8")
         if path in ("/", "/callback", "/callback/"):
@@ -227,7 +263,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
-        if self.path.partition("?")[0] != "/__cmd":
+        path, _, query = self.path.partition("?")
+        if path == "/__ctl":
+            act = urllib.parse.parse_qs(query).get("do", [""])[0]
+            return self.send(json.dumps({"ok": control(act)}))
+        if path != "/__cmd":
             return self.send(b"", "text/plain", 404)
         try:
             n = min(int(self.headers.get("Content-Length", 0)), 10000)
